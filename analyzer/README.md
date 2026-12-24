@@ -47,6 +47,10 @@ VOLLEYBALL MANIA 「📹 경기 분석」 탭의 **🤖 AI 영상 인식** 이 �
 | GTX 1650 (4GB) | 보통(s) | 약 0.08초 | 경기 시간과 비슷 (1시간 경기 ≈ 1시간) |
 | CPU (i9-10900) | 보통(s) | 약 0.4~0.6초 | 경기 시간의 4~6배 |
 
+위 표는 모든 장면을 분석할 때의 시간입니다. **공이 없는 구간 건너뛰기**(기본 켬)를 쓰면 움직이는 공이 없는 시간(랠리 사이 · 작전 시간)에는 공만 0.33초마다 살피고,
+공이 나타나면 0.8초 앞까지 되짚어 분석합니다. 선수 인식은 앞뒤 0.8초 안에 공이 3번 이상 보인 장면에서만 합니다. 연습경기 영상 110초 구간에서 125초 → 71초로 줄었고, 전에 찾던 터치는 모두 그대로 찾았습니다.
+쉬는 시간이 긴 영상일수록 더 빨라지고, 쉬지 않고 공이 오가는 영상은 차이가 작습니다. 의심스러우면 체크를 끄거나 명령줄에서 `--no-skip` 을 쓰세요.
+
 CPU 만 있으면 모델 「빠름」, 초당 5장, 구간 나눠 분석을 권장합니다.
 GTX 16 시리즈는 FP16(반정밀도)이 결과를 망가뜨려서 항상 FP32 로 계산합니다.
 
@@ -85,7 +89,7 @@ GTX 16 시리즈는 FP16(반정밀도)이 결과를 망가뜨려서 항상 FP32 
 | `GET /videos/<id>/frame?t=초&w=폭` | 그 시각 화면 JPEG |
 | `POST /videos/<id>/trim {start, end}` | 받은 영상의 앞뒤 잘라 내기 (유튜브 시각, 무손실) · `POST /videos {url, force:true}` 는 원본 다시 받기 |
 | `POST /videos/<id>/people {t, corners, court}` | 그 화면에서 코트 안 사람 찾기 (선수 번호 매기기) |
-| `POST /jobs {video, corners, court, fps, start, end, model, tiles, tags}` | 분석 시작 (`tags`: 번호 매긴 선수 `{t, box, side, p, name}`) |
+| `POST /jobs {video, corners, court, fps, start, end, model, tiles, skip, tags}` | 분석 시작 (`skip`: 공이 없는 구간 건너뛰기, 기본 켬 · `tags`: 번호 매긴 선수 `{t, box, side, p, name}`) |
 | `GET /jobs/<id>` | 진행률 · 결과(이벤트) |
 | `POST /jobs/<id>/cancel` | 취소 |
 | `GET /jobs/<id>/excel` | 엑셀 리포트 |

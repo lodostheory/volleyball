@@ -11,7 +11,8 @@ API
   GET  /videos/<id>/frame?t=초&w=폭  그 시각 화면(JPEG) — 코트 모서리 찍기용
   POST /videos/<id>/trim {start, end}  받은 영상의 앞뒤 잘라 내기 (유튜브 시각)
   POST /videos/<id>/people {t, corners, court}  그 화면에서 코트 안 사람 찾기 — 선수 번호 매기기용
-  POST /jobs {video, corners, court, fps, start, end, model, tiles, tags}  분석 시작 → {id}
+  POST /jobs {video, corners, court, fps, start, end, model, tiles, skip, tags}  분석 시작 → {id}
+                                   skip: 공이 없는 구간 건너뛰기 (기본 켬)
                                    tags: 번호 매긴 선수 [{t, box, p, name}] (p = 명단 자리 0~8)
   GET  /jobs/<id>                  진행률 · 결과(이벤트)
   POST /jobs/<id>/cancel           분석 취소
@@ -250,7 +251,7 @@ def start_job(body: dict) -> dict:
     end = float(body['end']) if body.get('end') else None
     job = {'id': uuid.uuid4().hex[:10], 'video': v['id'], 'status': 'queued', 'progress': 0.0, 'done': 0, 'total': 0,
            'eta': None, 'created': time.time(), 'params': {'corners': corners, 'court': court_size, 'model': model, 'fps': fps,
-                                                           'start': start, 'end': end, 'tiles': bool(body.get('tiles')), 'tags': tags},
+                                                           'start': start, 'end': end, 'tiles': bool(body.get('tiles')), 'skip': body.get('skip') is not False, 'tags': tags},
            'cancel': False, 'message': '차례를 기다리는 중'}
     with state_lock:
         jobs[job['id']] = job
@@ -274,13 +275,15 @@ def run_job(job: dict):
 
             def prog(done, total, elapsed):
                 rate = elapsed / max(1, done)
+                if an.skipped_sec >= 1:
+                    job['message'] = f'분석 중 · 공이 없는 {va.fmt_t(an.skipped_sec)} 건너뜀 ·'
                 job.update(done=done, total=total, progress=round(done / max(1, total), 4), eta=round(rate * (total - done)),
                            elapsed=round(elapsed))
 
             off = float(v.get('offset') or 0)               # 앞을 잘라 낸 영상이면 파일 0초 = 원본 off 초
             fs = max(0.0, p['start'] - off)
             fe = None if p['end'] is None else max(fs + 0.5, p['end'] - off)
-            res = an.analyze(v['path'], court, fps=p['fps'], start=fs, end=fe, progress=prog, cancel=lambda: job['cancel'],
+            res = an.analyze(v['path'], court, fps=p['fps'], start=fs, end=fe, progress=prog, cancel=lambda: job['cancel'], skip=p['skip'],
                              tags=[{**g, 't': max(0.0, g['t'] - off)} for g in p['tags']])
             names = {(g['p'], g['side']): g['name'] for g in p['tags']}   # (명단 자리, 코트 쪽) → 이름표 (엑셀용)
             for e in res['events']:
@@ -298,7 +301,8 @@ def run_job(job: dict):
             out.write_text(json.dumps(res, ensure_ascii=False), encoding='utf-8')
             va.save_excel(res, str(RES_DIR / f"{job['id']}.xlsx"))
             job.update(status='cancelled' if job['cancel'] else 'done', progress=1.0 if not job['cancel'] else job['progress'],
-                       message=f"터치 {len(res['events'])}개 찾음 · {round(time.time() - t0)}초", result=res)
+                       message=f"터치 {len(res['events'])}개 찾음 · {round(time.time() - t0)}초"
+                       + (f" · 공이 없는 {va.fmt_t(res['stats']['skipped_sec'])} 건너뜀" if res['stats']['skipped_sec'] >= 1 else ''), result=res)
             log('분석 끝', job['id'], job['message'])
         except Exception as e:  # noqa: BLE001
             traceback.print_exc()

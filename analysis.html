@@ -326,6 +326,7 @@ details.aibox>summary small{font-weight:600;color:var(--muted);font-size:12px}
             <span>규격 <select id="aiCourt"><option value="9">9인제 21×10.5m</option><option value="6">6인제 18×9m</option></select></span>
             <span>초당 <select id="aiFps"><option>5</option><option>10</option><option>15</option><option>30</option></select>장</span>
             <span>모델 <select id="aiModel"><option value="n">빠름</option><option value="s">보통</option><option value="m">정확(느림)</option></select></span>
+            <label title="랠리 사이처럼 움직이는 공이 없는 시간에는 선수 인식을 건너뛰어 빨라집니다. 터치 찾기에는 영향이 거의 없습니다"><input type="checkbox" id="aiSkipIdle" style="height:auto"> 공이 없는 구간 건너뛰기(빠름)</label>
             <label><input type="checkbox" id="aiTiles" style="height:auto"> 먼 공 찾기 강화(느림)</label>
           </div>
           <div class="row" style="margin-top:8px">
@@ -1554,7 +1555,7 @@ const AI_KEY = 'vollyball-mania.analysis.ai';
 const AI_SELF = location.protocol === 'http:' && /^(127\.0\.0\.1|localhost)$/.test(location.hostname) && location.pathname.startsWith('/app/');
 const AI_DEFAULT = AI_SELF ? location.origin : 'http://127.0.0.1:8765';
 const ai = Object.assign({ url: AI_DEFAULT, open: AI_SELF, vid: null, corners: [], frameT: 0, near: 'home', court: '9', fps: 10, model: 's',
-  start: '', end: '', tiles: false, autoPos: true, job: null, done: {}, map: {}, tags: [], tgT: 0, th: 0.8, auto: null }, lsGet(AI_KEY, {}));
+  start: '', end: '', tiles: false, skipIdle: true, autoPos: true, job: null, done: {}, map: {}, tags: [], tgT: 0, th: 0.8, auto: null }, lsGet(AI_KEY, {}));
 let aiShowFrame = false;                 // 모서리를 다 찍은 뒤에도 화면을 펼쳐 둘지
 let aiInfo = null, aiVideo = null, aiJob = null, aiRes = null, aiCur = null, aiImgUrl = null, aiSpan = null, aiPollT = 0, aiVidT = 0, aiCandKey = '';
 const aiSave = () => lsSet(AI_KEY, ai);
@@ -1724,7 +1725,7 @@ async function aiRun() {
   if (ai.corners.length !== 4) { toast('코트 모서리 4개를 찍어 주세요'); return; }
   const sp = aiSpanOf();
   if (sp.err) { toast(sp.err); $(sp.field).focus(); return; }
-  const body = { video: ai.vid, corners: ai.corners, court: ai.court, fps: +ai.fps, model: ai.model, tiles: !!ai.tiles, start: sp.start, end: sp.end,
+  const body = { video: ai.vid, corners: ai.corners, court: ai.court, fps: +ai.fps, model: ai.model, tiles: !!ai.tiles, skip: ai.skipIdle !== false, start: sp.start, end: sp.end,
     tags: ai.tags.map(g => ({ t: g.t, box: g.box, side: g.side, p: g.p, name: pLabel(aiSideIdx(g.side), g.p) })) };
   if (!ai.tags.length && !confirm('아직 선수 번호를 매기지 않았습니다.\n이대로 분석하면 동작은 찾지만 누구인지 몰라 모두 「확인 필요」로 남습니다. 계속할까요?')) return;
   let r; try { r = await aiApi('POST', '/jobs', body); } catch (e) { r = { ok: false, body: {} }; }
@@ -2061,7 +2062,7 @@ function renderAI() {
   { const b = aiVideo && aiVideo.offset > 0.05 && aiTrimBounds();
     $('aiStart').placeholder = b ? b[0] : '0:00'; $('aiEnd').placeholder = b ? b[1] : '끝까지'; }
   { const sp = aiSpanOf(); $('aiSpan').textContent = sp.err ? '⚠ ' + sp.err : `${fmtT(sp.start)} ~ ${sp.end != null ? fmtT(sp.end) : (aiVideo && aiVideo.duration ? fmtT((aiVideo.offset || 0) + aiVideo.duration) + '(끝)' : '끝')}` + (sp.end != null || (aiVideo && aiVideo.duration) ? ` · ${fmtT((sp.end ?? ((aiVideo.offset || 0) + aiVideo.duration)) - sp.start)} 분석` : ''); }
-  $('aiTiles').checked = !!ai.tiles; $('aiAutoPos').checked = !!ai.autoPos;
+  $('aiTiles').checked = !!ai.tiles; $('aiSkipIdle').checked = ai.skipIdle !== false; $('aiAutoPos').checked = !!ai.autoPos;
   const j = aiJob, running = j && (j.status === 'running' || j.status === 'queued');
   $('aiRun').disabled = !ready || ai.corners.length !== 4 || running;
   $('aiCancel').classList.toggle('hide', !running);
@@ -2112,6 +2113,7 @@ for (const [btn, k] of [['aiStartNow', 'start'], ['aiEndNow', 'end']]) $(btn).on
   const t = vNow(); if (t == null) { toast('먼저 영상을 불러오세요'); return; }
   ai[k] = fmtT(Math.floor(t)); aiSave(); renderAI();
 };
+$('aiSkipIdle').onchange = () => { ai.skipIdle = $('aiSkipIdle').checked; aiSave(); };
 $('aiTiles').onchange = () => { ai.tiles = $('aiTiles').checked; aiSave(); };
 $('aiAutoPos').onchange = () => { ai.autoPos = $('aiAutoPos').checked; aiSave(); };
 $('aiReview').onclick = () => aiCur != null ? (ai.done[aiCur] = ai.done[aiCur] || 2, aiSave(), aiNext()) : aiNext();

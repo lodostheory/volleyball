@@ -18,9 +18,12 @@
 from __future__ import annotations
 
 import argparse
+import bisect
 import json
 import math
+import queue
 import sys
+import threading
 import time
 from collections import Counter, defaultdict, deque
 from pathlib import Path
@@ -174,6 +177,14 @@ class BallDetector:
         cf = b.conf.cpu().numpy()
         return [((x1 + x2) / 2 + ox, (y1 + y2) / 2 + oy, float(c), float(max(x2 - x1, y2 - y1))) for (x1, y1, x2, y2), c in zip(xyxy, cf)]
 
+    def detect_near(self, img, x, y):
+        """공이 있을 자리 둘레만 잘라서 찾기 (화면 전체의 1/3 시간) → (후보, 본 영역)"""
+        H, W = img.shape[:2]
+        n = min(H, W, int(0.6 * H))
+        ox, oy = int(min(max(0, x - n / 2), W - n)), int(min(max(0, y - n / 2), H - n))
+        r = self.m.predict(img[oy:oy + n, ox:ox + n], imgsz=640, classes=self.cls, conf=self.conf, device=self.device, verbose=False)[0]
+        return self._boxes(r, ox, oy), (ox, oy, ox + n, oy + n)
+
     def detect(self, img):
         kw = dict(classes=self.cls, conf=self.conf, device=self.device, verbose=False)
         if not self.tiles:
@@ -192,6 +203,54 @@ class BallDetector:
             if all(math.hypot(b[0] - m[0], b[1] - m[1]) > max(b[3], m[3]) for m in merged):
                 merged.append(b)
         return merged
+
+
+LOOK_SEC = 0.33            # 움직이는 공이 없을 때 공을 살피는 간격(초)
+HOLD_SEC = 1.5             # 공이 이어서 보이면 마지막으로 본 뒤 이만큼은 모든 장면에서 공을 찾음 (한 번만 스친 것이면 0.5초)
+NEAR_SEC = 0.8             # 앞뒤 이 시간 안에 공이 3번 넘게 보인 장면만 선수를 인식. 터치 판정에 공 관측 3개(간격 0.45초 이내)가 필요해 놓치는 터치가 없음
+
+
+class FrameReader:
+    """영상 풀기를 따로 돌려(스레드) 인식하는 동안 다음 화면을 미리 준비한다. (프레임 번호, 화면)을 step 간격으로 내준다"""
+
+    def __init__(self, cap, f0: int, f1: int, step: int, ahead: int = 6):
+        self.q, self.stop = queue.Queue(ahead), threading.Event()
+        self.th = threading.Thread(target=self._run, args=(cap, f0, f1, step), daemon=True)
+        self.th.start()
+
+    def _put(self, x):
+        while not self.stop.is_set():
+            try:
+                self.q.put(x, timeout=0.2)
+                return
+            except queue.Full:
+                pass
+
+    def _run(self, cap, f0, f1, step):
+        try:
+            for fi in range(f0, f1):
+                if self.stop.is_set():
+                    return
+                if not cap.grab():
+                    break
+                if (fi - f0) % step == 0:
+                    ok, img = cap.retrieve()
+                    if not ok:
+                        break
+                    self._put((fi, img))
+            self._put(None)
+        except Exception as e:  # noqa: BLE001
+            self._put(e)
+
+    def __iter__(self):
+        while (x := self.q.get()) is not None:
+            if isinstance(x, Exception):
+                raise x
+            yield x
+
+    def close(self):
+        self.stop.set()
+        self.th.join()
 
 
 def box_iou(a, b) -> float:
@@ -228,6 +287,7 @@ class VolleyballAnalyzer:
         self.ball_path = ball_model or default_ball_model(size)
         self.log(f'모델 준비: 포즈 {Path(self.pose_path).name}, 공 {Path(self.ball_path).name}, 장치 {self.device}')
         self.pose = YOLO(self.pose_path)
+        self.pose_still = YOLO(self.pose_path)               # 추적 없이 한 장만 볼 때 (추적 상태를 건드리지 않게 따로)
         self.ball = BallDetector(self.ball_path, self.device, ball_imgsz, tiles=tiles, half=self.half)
         self.imgsz = imgsz
         self.use_mask = use_mask
@@ -255,7 +315,29 @@ class VolleyballAnalyzer:
                             device=self.device, verbose=False)[0]
         if r.boxes is None or r.boxes.id is None or r.keypoints is None:
             return []
-        return self._people(r, r.boxes.id.int().cpu().tolist(), court, foot_hist)
+        ids = [self.tid_base + i for i in r.boxes.id.int().cpu().tolist()]
+        self.tid_max = max([self.tid_max, *ids])
+        return self._people(r, ids, court, foot_hist)
+
+    def _players_like(self, img, court: Court, ref: list, foot_hist) -> list[Player]:
+        """추적을 건너뛴 장면의 선수들. 번호는 직전에 추적한 선수와 상자가 가장 많이 겹치는 것으로 잇는다"""
+        ppl = detect_people(self.pose_still, img, court, self.device, self.imgsz)
+        pairs = sorted(((box_iou(p.box, q.box), i, j) for i, p in enumerate(ppl) for j, q in enumerate(ref)), reverse=True)
+        used_p, used_q = set(), set()
+        for v, i, j in pairs:
+            if v < 0.25:
+                break
+            if i not in used_p and j not in used_q:
+                used_p.add(i)
+                used_q.add(j)
+                p = ppl[i]
+                p.tid, hist = ref[j].tid, foot_hist[ref[j].tid]
+                if hist:                                     # 점프: 추적해 온 바닥 높이와 비교 (_people 과 같은 기준)
+                    ground = float(np.percentile([*hist, p.foot_y], 80))
+                    p.jump = (ground - p.foot_y) / p.h > 0.10
+                    if p.jump:
+                        p.cx, p.cy, p.side = ref[j].cx, ref[j].cy, ref[j].side
+        return [p for i, p in enumerate(ppl) if i in used_p]
 
     @staticmethod
     def _people(r, ids, court: Court, foot_hist) -> list[Player]:
@@ -273,7 +355,7 @@ class VolleyballAnalyzer:
             # 점프: 최근 2초 동안의 발 높이(바닥) 기준으로 발이 몸 높이의 10% 넘게 떠 있으면
             hist = foot_hist[p.tid]
             hist.append(p.foot_y)
-            ground = float(np.percentile(hist, 80)) if len(hist) >= 3 else p.foot_y
+            ground = float(np.percentile(hist, 80)) if len(hist) >= 2 else p.foot_y
             p.jump = (ground - p.foot_y) / p.h > 0.10
             # 코트 위치는 바닥(점프 중이면 바닥 높이) 기준 발 위치로
             cx, cy = court.to_court([[foot_x, max(p.foot_y, ground)]])[0]
@@ -373,13 +455,17 @@ class VolleyballAnalyzer:
     def _event(self, k_obs, court):
         """공 관측점 k_obs(=(k, t, frame, x, y, players, 공 크기)) 에서 터치가 있었다고 보고 이벤트를 만든다"""
         k, t, fi, bx, by, players, size, accel = k_obs
+        if self.events and t - self.events[-1]['t'] < 0.3:
+            return None                                     # 같은 터치를 두 번 세지 않게
+        if callable(players):
+            players = players()
         p, d, d2 = self._nearest((bx, by, size), players)
         if p is None or d > 0.6:
             return None
         if self.events:
             last = self.events[-1]
-            if t - last['t'] < 0.3 or (last['track'] == p.tid and t - last['t'] < 0.6):
-                return None                                 # 같은 터치를 두 번 세지 않게
+            if last['track'] == p.tid and t - last['t'] < 0.6:
+                return None
         sk, conf, feats = self._classify(p, (bx, by), court, t, accel)
         conf = round(conf * (1.0 if d < 0.3 else 0.8), 2)
         return {
@@ -440,22 +526,31 @@ class VolleyballAnalyzer:
             elif e['sk'] == 'D' and prv and prv['sk'] == 'S' and prv['side'] != e['side'] and e['t'] - prv['t'] < 4.0:
                 e['sk'], e['fixed'] = 'R', 'D'      # 상대 서브 바로 다음 터치는 리시브
 
+    def _new_tracks(self):
+        """건너뛴 뒤에는 선수들이 이미 옮겨 가 있으므로 추적을 새로 시작한다 (번호는 앞의 것과 겹치지 않게 이어 붙임)"""
+        for tr in getattr(self.pose.predictor, 'trackers', None) or []:
+            tr.reset()
+        self.tid_base = self.tid_max
+
     # ---- 공 고르기 ------------------------------------------------------------------------------
-    def _moving(self, cands, k, h, fps_a):
-        """늘 같은 자리에 보이는 것(벽시계 · 조명 · 바닥에 둔 공)은 경기 공이 아니므로 뺀다: 최근 4초의 35% 넘게 그 자리에 있었으면 제외"""
-        r, span = 0.011 * h, max(8, int(4 * fps_a))
-        self.still = [q for q in self.still if k - q[2] <= span]
+    def _moving(self, cands, t, h, view=None):
+        """늘 같은 자리에 보이는 것(벽시계 · 조명 · 바닥에 둔 공)은 경기 공이 아니므로 뺀다: 최근 4초 동안 그 자리를 본 횟수의 35% 넘게 있었으면 제외.
+        띄엄띄엄 보거나 공 둘레(view)만 볼 때도 있으므로, 그 자리가 실제로 보였던 횟수로 센다"""
+        r = 0.011 * h
+        self.still = [q for q in self.still if t - q[2] <= 4.0]
+        self.looks = [q for q in self.looks if t - q[0] <= 4.0]
+        self.looks.append((t, view))
         out = []
         for b in cands:
             n = len({q[2] for q in self.still if abs(q[0] - b[0]) < r and abs(q[1] - b[1]) < r})
-            if n < max(3, 0.35 * min(span, k + 1)):
+            m = sum(1 for _, v in self.looks if v is None or (v[0] <= b[0] <= v[2] and v[1] <= b[1] <= v[3]))
+            if n < max(3, 0.35 * m):
                 out.append(b)
-        self.still += [(b[0], b[1], k) for b in cands]
+        self.still += [(b[0], b[1], t) for b in cands]
         return out
 
-    def _ball_step(self, k, t, fi, cands, players, court, h, fps_a):
-        """직전 움직임으로 예상되는 자리와 가장 가까운 후보를 공으로 고르고, 그 궤적에서 터치를 찾는다"""
-        cands = [b for b in self._moving(cands, k, h, fps_a) if b[3] < 0.08 * h]
+    def _ball_step(self, k, t, fi, cands, players, court, h):
+        """cands: 움직이는 공 후보(_moving 을 거친 것). 직전 움직임으로 예상되는 자리와 가장 가까운 후보를 공으로 고르고, 그 궤적에서 터치를 찾는다"""
         if not cands:
             return None
         ball, last = None, self.obs[-1] if self.obs else None
@@ -482,7 +577,9 @@ class VolleyballAnalyzer:
 
     # ---- 전체 ---------------------------------------------------------------------------------
     def analyze(self, video_path, court: Court, fps: float = 10.0, start: float = 0.0, end: float | None = None,
-                progress=None, cancel=None, annotate: str | None = None, tags: list | None = None) -> dict:
+                progress=None, cancel=None, annotate: str | None = None, tags: list | None = None,
+                skip: bool = True) -> dict:
+        """skip: 움직이는 공이 없는 구간(랠리 사이 · 작전 시간)은 공만 가끔 살피고 선수 인식을 건너뛴다"""
         cap = cv2.VideoCapture(str(video_path))
         if not cap.isOpened():
             raise RuntimeError(f'영상을 열 수 없습니다: {video_path}')
@@ -496,15 +593,16 @@ class VolleyballAnalyzer:
         ident = identify.Identifier(refs, court.size) if refs else None
         if ident:
             self.log(f"번호 매긴 선수: 가까운 쪽 {len(ident.keys['near'])}명 · 먼 쪽 {len(ident.keys['far'])}명")
-        id_step = max(1, round(vfps / step / 5))             # 옷차림은 초당 5번이면 충분
         if f0 or refs:
             cap.set(cv2.CAP_PROP_POS_FRAMES, f0)
         mask = court.roi_mask(w, h) if self.use_mask else None
         if mask is not None and mask.mean() / 255 < 0.08:
             self.log('코트 가리기 영역이 너무 작아 가리기를 끕니다 (코트 모서리를 확인하세요)')
             mask = None
-        foot_hist = defaultdict(lambda: deque(maxlen=max(3, int(2 * vfps / step))))
-        self.still = []
+        if mask is not None and mask.min() > 0:
+            mask = None                                     # 화면 전체가 코트 영역이면 가릴 것이 없음
+        foot_hist = defaultdict(lambda: deque(maxlen=max(3, int(2 * vfps / step / (max(1, round(vfps / step / 7.5)) if skip else 1)))))
+        self.still, self.looks, self.tid_base, self.tid_max = [], [], 0, 0
         self.events, self.obs, self.ctx = [], deque(maxlen=6), dict(side=None, sk=None, t=None, n=0)
         tracks = defaultdict(lambda: {'frames': 0, 'near': 0, 'far': 0, 'x': 0.0, 'y': 0.0})
         writer = None
@@ -512,42 +610,104 @@ class VolleyballAnalyzer:
             writer = cv2.VideoWriter(annotate, cv2.VideoWriter_fourcc(*'mp4v'), vfps / step, (w, h))
         if hasattr(self.pose, 'predictor') and self.pose.predictor is not None:
             self.pose.predictor = None                       # 이전 영상의 추적 번호를 이어 쓰지 않게
-        t_start, k, fi, ball_seen = time.time(), 0, f0, 0
+        t_start, k, ball_seen, idle = time.time(), 0, 0, 0
+        self.skipped_sec = 0.0                               # 진행 중에 서버가 보여 주는 값
         n_steps = max(1, (f1 - f0) // step)
+        frames, fi = FrameReader(cap, f0, f1, step), f0
+        wait = deque()                                       # 공만 본 채 0.8초 기다리는 화면 [k, fi, 화면, 공 후보 | None(안 봄)]
+        seen = []                                            # 움직이는 공을 본 (시각, 신뢰도)
+        watch_until, last_look, gap, spot = -1.0, -1e9, True, None
+        pose_every = max(1, round(vfps / step / 7.5)) if skip else 1   # 선수 추적은 초당 7.5번이면 충분 (터치 순간은 따로 인식)
+        since, last_ppl, last_id = 0, [], -1e9
+
+        def look(row):                                       # 그 화면에서 움직이는 공 찾기
+            nonlocal last_look, watch_until, spot
+            t = last_look = row[1] / vfps
+            if row[2] is not None and mask is not None:
+                src = cv2.bitwise_and(row[2], row[2], mask=mask)
+            else:
+                src = row[2]
+            fine = lambda bs, v=None: self._moving([b for b in bs if b[3] < 0.08 * h], t, h, v)  # noqa: E731
+            row[3] = []
+            if skip and spot and 0 < abs(t - spot[0]) <= 0.25:    # 방금까지 따라가던 공이면 그 둘레부터
+                dt = t - spot[0]
+                row[3] = fine(*self.ball.detect_near(src, spot[1] + spot[3] * dt, spot[2] + spot[4] * dt))
+                if not any(b[2] >= 0.35 for b in row[3]):
+                    row[3] = []
+            if not row[3]:
+                row[3] = fine(self.ball.detect(src))
+            if row[3]:
+                b = max(row[3], key=lambda b: b[2])
+                dt = t - spot[0] if spot else 9
+                v = ((b[0] - spot[1]) / dt, (b[1] - spot[2]) / dt) if 0 < abs(dt) <= 0.25 else (0.0, 0.0)
+                spot = (t, b[0], b[1], *v) if b[2] >= 0.35 else None
+                bisect.insort(seen, (t, b[2]))
+                n = sum(1 for q in seen if 0 <= t - q[0] <= HOLD_SEC)
+                watch_until = max(watch_until, t + (HOLD_SEC if n >= 3 else 0.5))
+            return bool(row[3])
+
+        def settle(row):                                     # 0.8초 뒤까지 본 다음, 선수를 인식할 장면인지 정한다
+            nonlocal ball_seen, idle, gap, since, last_ppl, last_id
+            k, fi, frame, cands = row
+            t = fi / vfps
+            while seen and t - seen[0][0] > HOLD_SEC + 0.1:
+                seen.pop(0)
+            near = [q for q in seen if abs(q[0] - t) <= NEAR_SEC]
+            players, ball = [], None
+            if not skip or (len(near) >= 3 and max(q[1] for q in near) >= 0.25):
+                if gap and k:
+                    self._new_tracks()
+                src = cv2.bitwise_and(frame, frame, mask=mask) if mask is not None else frame
+                if gap or since + 1 >= pose_every:
+                    since = 0
+                    players = last_ppl = self._players(src, court, foot_hist)
+                    for p in players:
+                        tr = tracks[p.tid]
+                        tr['frames'] += 1
+                        tr[p.side] += 1
+                        tr['x'] += p.cx
+                        tr['y'] += p.cy
+                    if ident and t - last_id >= 0.19:
+                        last_id = t
+                        ident.observe(t, frame, players)
+                else:                                        # 건너뛴 장면: 터치 순간으로 밝혀지면 그때 인식
+                    since += 1
+                    near_ppl = last_ppl
+                    players = lambda: self._players_like(src, court, near_ppl, foot_hist)  # noqa: E731
+                gap = False
+                ball = self._ball_step(k, t, fi, cands or [], players, court, h)
+                ball_seen += ball is not None
+            else:
+                gap = True
+                idle += 1
+            if writer is not None:
+                self._draw(frame, court, last_ppl if callable(players) else players, ball, t)
+                writer.write(frame)
+
         try:
-            while fi < f1:
+            for fi, frame in frames:
                 if cancel and cancel():
                     break
-                if (fi - f0) % step:
-                    if not cap.grab():
-                        break
-                    fi += 1
-                    continue
-                ok, frame = cap.read()
-                if not ok:
-                    break
                 t = fi / vfps
-                src = cv2.bitwise_and(frame, frame, mask=mask) if mask is not None else frame
-                players = self._players(src, court, foot_hist)
-                for p in players:
-                    tr = tracks[p.tid]
-                    tr['frames'] += 1
-                    tr[p.side] += 1
-                    tr['x'] += p.cx
-                    tr['y'] += p.cy
-                if ident and k % id_step == 0:
-                    ident.observe(t, frame, players)
-                ball = self._ball_step(k, t, fi, self.ball.detect(src), players, court, h, vfps / step)
-                if ball is not None:
-                    ball_seen += 1
-                if writer is not None:
-                    self._draw(frame, court, players, ball, t)
-                    writer.write(frame)
+                row = [k, fi, frame, None]
+                every = 0 if t <= watch_until else LOOK_SEC  # 공이 있는 동안은 모든 장면, 없으면 0.33초마다
+                if (not skip or t - last_look >= every - 1e-6) and look(row) and skip:
+                    keep = spot
+                    for old in reversed(wait):               # 공이 나타났다: 안 보고 지나온 화면도 가까운 것부터 되짚어 본다
+                        if old[3] is None:
+                            look(old)
+                    last_look, spot = t, keep
+                wait.append(row)
+                while wait and t - wait[0][1] / vfps >= NEAR_SEC:
+                    settle(wait.popleft())
                 k += 1
-                fi += 1
+                self.skipped_sec = idle * step / vfps
                 if progress and k % 5 == 0:
                     progress(k, n_steps, time.time() - t_start)
+            while wait:
+                settle(wait.popleft())
         finally:
+            frames.close()
             cap.release()
             if writer is not None:
                 writer.release()
@@ -573,7 +733,7 @@ class VolleyballAnalyzer:
             'params': {'fps': round(vfps / step, 2), 'start': round(f0 / vfps, 2), 'end': round(min(fi, f1) / vfps, 2),
                        'pose': Path(self.pose_path).name, 'ball': Path(self.ball_path).name, 'device': self.device,
                        'tiles': self.ball.tiles, 'mask': self.use_mask},
-            'stats': {'frames_analyzed': k, 'ball_frames': ball_seen, 'elapsed_sec': round(elapsed, 1),
+            'stats': {'frames_analyzed': k, 'frames_skipped': idle, 'skipped_sec': round(idle * step / vfps, 1), 'ball_frames': ball_seen, 'elapsed_sec': round(elapsed, 1),
                       'sec_per_frame': round(elapsed / max(1, k), 3), 'events': len(self.events),
                       'by_skill': dict(Counter(e['sk'] for e in self.events))},
             'tagged': {s: ident.keys[s] for s in ('near', 'far')} if ident else {'near': [], 'far': []},
@@ -620,7 +780,7 @@ def save_excel(result: dict, path: str) -> str:
         ['분석 구간', f"{fmt_t(result['params']['start'])} ~ {fmt_t(result['params']['end'])}"], ['분석 프레임', f"초당 {result['params']['fps']}장"],
         ['모델', f"{result['params']['pose']} / {result['params']['ball']} ({result['params']['device']})"],
         ['찾은 터치', len(result['events'])], ['공이 보인 프레임', f"{result['stats']['ball_frames']} / {result['stats']['frames_analyzed']}"],
-        ['주의', '규칙 기반 자동 판별 결과입니다. 트랙 번호(T)는 실제 등번호가 아니며 선수가 겹치면 바뀔 수 있습니다.'],
+        ['공이 없어 건너뛴 시간', f"{fmt_t(result['stats'].get('skipped_sec') or 0)}"], ['주의', '규칙 기반 자동 판별 결과입니다. 트랙 번호(T)는 실제 등번호가 아니며 선수가 겹치면 바뀔 수 있습니다.'],
     ], columns=['항목', '값'])
     with pd.ExcelWriter(path, engine='openpyxl') as xw:
         if len(df):
@@ -686,6 +846,7 @@ def main():
     ap.add_argument('--ball-model', help='배구공 전용 가중치 경로 (없으면 models/volleyball_ball.pt 또는 COCO)')
     ap.add_argument('--tiles', action='store_true', help='작은 공 찾기 강화(화면을 잘라서 탐지, 느림)')
     ap.add_argument('--no-mask', action='store_true', help='코트 밖 가리기 끄기')
+    ap.add_argument('--no-skip', action='store_true', help='공이 없는 구간도 건너뛰지 않고 모두 분석 (느림)')
     ap.add_argument('--device', help='cpu / cuda:0 (기본: 자동)')
     ap.add_argument('--out', default='match_events.json', help='이벤트 JSON 저장 경로')
     ap.add_argument('--excel', default='match_stats.xlsx', help='엑셀 리포트 저장 경로')
@@ -710,13 +871,13 @@ def main():
         print('코트 모서리:', ' '.join(f'{x:.0f},{y:.0f}' for x, y in corners))
     court = Court(corners, a.court)
     an = VolleyballAnalyzer(ball_model=a.ball_model, size=a.model, device=a.device, tiles=a.tiles, use_mask=not a.no_mask)
-    res = an.analyze(path, court, fps=a.fps, start=a.start, end=a.end, annotate=a.annotate,
+    res = an.analyze(path, court, fps=a.fps, start=a.start, end=a.end, annotate=a.annotate, skip=not a.no_skip,
                      progress=lambda d, n, s: print(f'\r분석 {d}/{n} ({d / n * 100:4.1f}%) · {s:5.0f}초', end=''))
     print()
     Path(a.out).write_text(json.dumps(res, ensure_ascii=False), encoding='utf-8')
     save_excel(res, a.excel)
     st = res['stats']
-    print(f"터치 {st['events']}개 {st['by_skill']} · 프레임당 {st['sec_per_frame']}초 → {a.out}, {a.excel}")
+    print(f"터치 {st['events']}개 {st['by_skill']} · 프레임당 {st['sec_per_frame']}초 · 공이 없어 건너뜀 {fmt_t(st['skipped_sec'])} → {a.out}, {a.excel}")
 
 
 if __name__ == '__main__':
