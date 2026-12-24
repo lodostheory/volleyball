@@ -42,4 +42,4 @@ if errorlevel 1 (
 
 rem ---- 서버 실행 (이 창을 닫으면 꺼짐) ----
 ".venv\Scripts\python.exe" -u server.py %*
-pause
+if errorlevel 1 pause

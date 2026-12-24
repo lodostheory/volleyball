@@ -197,7 +197,7 @@ details.aibox>summary small{font-weight:600;color:var(--muted);font-size:12px}
   .review .cands{flex:1 1 0;min-height:180px;max-height:none}
   .review .btn{padding-left:9px;padding-right:9px;font-size:12.5px}
 }
-.aiframe{position:relative;margin-top:8px;background:repeating-linear-gradient(45deg,#0b1d2a 0 10px,#10283a 10px 20px);border-radius:8px;overflow:hidden;cursor:crosshair;user-select:none;padding:7% 9%}
+.aiframe{position:relative;margin-top:8px;background:repeating-linear-gradient(45deg,#0b1d2a 0 10px,#10283a 10px 20px);border-radius:8px;overflow:hidden;user-select:none;padding:3% 4%}
 .aiframe img{display:block;width:100%;height:auto;pointer-events:none}
 .aiframe svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .prog{height:8px;border-radius:4px;background:#0b1d2a;border:1px solid var(--line);overflow:hidden;margin-top:6px}
@@ -278,11 +278,12 @@ details.aibox>summary small{font-weight:600;color:var(--muted);font-size:12px}
       <summary>🤖 AI 영상 인식 <small>PC 에서 서버(run_server.bat)를 켜면 영상을 받아 자르고, 번호를 매긴 선수별로 동작을 자동 기록합니다</small></summary>
       <div class="row" style="margin-top:8px">
         <input id="aiUrl" class="grow mono" placeholder="http://127.0.0.1:8765">
-        <button class="btn primary hide" id="aiStart" title="이 PC 의 run_server.bat 을 실행합니다">▶ 서버 켜기</button>
+        <button class="btn primary hide" id="aiStartSrv" title="이 PC 의 run_server.bat 을 실행합니다">▶ 서버 켜기</button>
         <button class="btn" id="aiPing">연결 확인</button>
+        <button class="btn danger hide" id="aiStopSrv" title="이 PC 에서 돌아가는 분석 서버를 끕니다">■ 서버 끄기</button>
         <span class="muted" id="aiState"></span>
       </div>
-      <div class="muted" id="aiHelp" style="margin-top:6px;line-height:1.55">이 기능은 PC 에서만 됩니다. 「▶ 서버 켜기」를 누르면 <span class="mono">analyzer\run_server.bat</span> 이 실행됩니다. <b>버튼을 쓰려면 처음 한 번만 <span class="mono">analyzer\install_button.bat</span> 을 더블클릭해 등록하세요.</b> 서버를 끄려면 작업 표시줄의 검은 창을 닫으면 됩니다. 자세한 방법은 <a href="https://github.com/lodostheory/volleyball/tree/main/analyzer" target="_blank" rel="noopener" style="color:var(--accent)">analyzer 안내</a>. 본인 또는 권한이 있는 영상만 받으세요.</div>
+      <div class="muted" id="aiHelp" style="margin-top:6px;line-height:1.55">이 기능은 PC 에서만 됩니다. 「▶ 서버 켜기」를 누르면 <span class="mono">analyzer\run_server.bat</span> 이 실행됩니다. <b>버튼을 쓰려면 처음 한 번만 <span class="mono">analyzer\install_button.bat</span> 을 더블클릭해 등록하세요.</b> 끌 때는 「■ 서버 끄기」를 누르거나 작업 표시줄의 검은 창을 닫으세요. 자세한 방법은 <a href="https://github.com/lodostheory/volleyball/tree/main/analyzer" target="_blank" rel="noopener" style="color:var(--accent)">analyzer 안내</a>. 본인 또는 권한이 있는 영상만 받으세요.</div>
       <div class="row hide" id="aiLocalRow" style="margin-top:8px">
         <a class="btn primary" id="aiOpenLocal" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none">🖥 PC 서버 주소에서 분석 화면 열기</a>
         <span class="muted" style="flex:1 1 220px">서버가 켜져 있는데도 연결이 안 되면, 브라우저가 이 공개 사이트의 PC 접근을 막은 것입니다. 이 버튼으로 열면(화면과 서버가 같은 주소) 권한 없이 바로 연결됩니다. 기록은 서버에 저장해 두면 양쪽에서 불러올 수 있습니다.</span>
@@ -307,9 +308,12 @@ details.aibox>summary small{font-weight:600;color:var(--muted);font-size:12px}
           </div>
         </div>
         <div class="aistep" id="aiStep2">
-          <h4>2. 코트 모서리 찍기</h4>
-          <div class="row"><button class="btn sm" id="aiFrame">지금 영상 시각의 화면 가져오기</button><button class="btn sm" id="aiClear">다시 찍기</button><button class="btn sm hide" id="aiShowFrame">🖼 화면 보기</button><span class="muted" id="aiCornerState"></span></div>
-          <div class="muted" style="margin-top:4px;line-height:1.55">코트 <b>바닥 선의 네 모서리</b>를 ① 먼 쪽 왼쪽 → ② 먼 쪽 오른쪽 → ③ 가까운 쪽 오른쪽 → ④ 가까운 쪽 왼쪽 순서로 누르세요. 모서리가 화면 밖이면 둘레의 빗금 여백에 짐작해서 찍으면 됩니다. 4개를 찍으면 계산된 <b style="color:#ff6b6b">네트 위치(빨간 선)</b>가 그려지니, 실제 네트 바로 아래 바닥과 겹치는지 확인하세요. 카메라는 엔드라인 뒤 높은 곳에 고정된 영상이 가장 정확합니다.</div>
+          <h4>2. 코트 자동 인식</h4>
+          <div class="row">
+            <span>규격 <select id="aiCourt"><option value="9">9인제 21×10.5m</option><option value="6">6인제 18×9m</option></select></span>
+            <button class="btn sm" id="aiCourtGo">🔍 코트 인식</button><button class="btn sm hide" id="aiCourtNext" title="다음 후보로 바꿔 봅니다">↻ 다른 후보</button><button class="btn sm hide" id="aiShowFrame">🖼 화면 보기</button><span class="muted" id="aiCornerState"></span>
+          </div>
+          <div class="muted" style="margin-top:4px;line-height:1.55">영상을 받으면 바닥 선과 네트를 보고 코트를 자동으로 찾습니다. <b style="color:#ffb020">주황색 테두리</b>가 코트 선과, <b style="color:#ff6b6b">빨간 선</b>이 네트 바로 아래 바닥과 겹치면 맞게 찾은 것입니다. 어긋나면 「↻ 다른 후보」를 눌러 보세요. 엔드라인 뒤에서 양쪽 사이드라인과 네트가 다 보이게 <b>고정해</b> 찍은 영상이어야 합니다.</div>
           <div class="aiframe hide" id="aiFrameBox"><img id="aiImg" alt="코트 화면"><svg id="aiPoly" preserveAspectRatio="none"></svg></div>
         </div>
         <div class="aistep" id="aiStep3">
@@ -324,7 +328,6 @@ details.aibox>summary small{font-weight:600;color:var(--muted);font-size:12px}
           <b>② 분석하기</b>
           <div class="opts" style="margin-top:4px">
             <span>우리 팀 <select id="aiNear"><option value="home">가까운 쪽(화면 아래)</option><option value="away">먼 쪽(화면 위)</option></select></span>
-            <span>규격 <select id="aiCourt"><option value="9">9인제 21×10.5m</option><option value="6">6인제 18×9m</option></select></span>
             <span>초당 <select id="aiFps"><option>5</option><option>10</option><option>15</option><option>30</option></select>장</span>
             <span>모델 <select id="aiModel"><option value="n">빠름</option><option value="s">보통</option><option value="m">정확(느림)</option></select></span>
             <label title="랠리 사이처럼 움직이는 공이 없는 시간에는 선수 인식을 건너뛰어 빨라집니다. 터치 찾기에는 영향이 거의 없습니다"><input type="checkbox" id="aiSkipIdle" style="height:auto"> 공이 없는 구간 건너뛰기(빠름)</label>
@@ -1555,15 +1558,16 @@ const AI_KEY = 'vollyball-mania.analysis.ai';
 // 분석 서버가 이 화면을 직접 내준 경우(http://127.0.0.1:8765/app/...)에는 그 주소가 곧 AI 서버
 const AI_SELF = location.protocol === 'http:' && /^(127\.0\.0\.1|localhost)$/.test(location.hostname) && location.pathname.startsWith('/app/');
 const AI_DEFAULT = AI_SELF ? location.origin : 'http://127.0.0.1:8765';
-const ai = Object.assign({ url: AI_DEFAULT, open: AI_SELF, vid: null, corners: [], frameT: 0, near: 'home', court: '9', fps: 10, model: 's',
+const ai = Object.assign({ url: AI_DEFAULT, open: AI_SELF, vid: null, corners: [], courtC: null, courtI: 0, frameT: 0, near: 'home', court: '9', fps: 10, model: 's',
   start: '', end: '', tiles: false, skipIdle: true, autoPos: true, job: null, done: {}, map: {}, tags: [], tgT: 0, th: 0.8, auto: null }, lsGet(AI_KEY, {}));
-let aiShowFrame = false;                 // 모서리를 다 찍은 뒤에도 화면을 펼쳐 둘지
+let aiShowFrame = false;                 // 찾은 코트를 확인하는 화면을 펼쳐 둘지
+let aiCourting = 0, aiCourtErr = '';     // 코트를 찾는 중이면 시작한 시각 · 못 찾은 이유
 let aiInfo = null, aiVideo = null, aiJob = null, aiRes = null, aiCur = null, aiImgUrl = null, aiSpan = null, aiPollT = 0, aiVidT = 0, aiCandKey = '';
 const aiSave = () => lsSet(AI_KEY, ai);
 const aiBase = () => (ai.url || AI_DEFAULT).trim().replace(/\/+$/, '');
 let aiBlocked = false;                        // 서버에 닿지 못함 (꺼져 있거나, 브라우저가 공개 사이트의 PC 접근을 막음)
-async function aiApi(method, path, body) {
-  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 20000);
+async function aiApi(method, path, body, wait = 20000) {
+  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), wait);
   try {
     const r = await fetch(aiBase() + path, { method, signal: ctl.signal, cache: 'no-store', headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
     let j = {}; try { j = await r.json(); } catch (e) {}
@@ -1590,13 +1594,13 @@ async function aiPing(quiet) {
   }
   if (ai.vid) { try { const r = await aiApi('GET', '/videos/' + ai.vid); aiVideo = r.ok ? r.body : null; } catch (e) { aiVideo = null; } }
   if (aiVideo && (aiVideo.status === 'downloading' || aiVideo.status === 'trimming')) aiWaitVideo();
-  if (aiVideo && aiVideo.status === 'ready' && !aiImgUrl) aiGetFrame(ai.frameT || 0);
+  if (aiVideo && aiVideo.status === 'ready') { if (!aiImgUrl) aiGetFrame(ai.frameT || 0); aiCourtAuto(); }
   if (ai.job) aiWatch();
   renderAI();
 }
 /* 서버 켜기: 웹페이지는 PC 의 파일을 직접 실행할 수 없어, install_button.bat 이 윈도에 등록해 둔 전용 주소를 연다 → run_server.bat */
 let aiStarting = 0;                           // 켜는 중이면 시작한 시각
-async function aiStart() {
+async function aiStartServer() {
   if (aiStarting) return;
   aiStarting = Date.now(); renderAI();
   const f = document.createElement('iframe');  // 등록이 안 된 PC 에서도 지금 화면이 넘어가지 않게 숨은 틀에서 연다
@@ -1616,9 +1620,9 @@ async function aiFetch() {
   let r; try { r = await aiApi('POST', '/videos', { url: M.video }); } catch (e) { r = { ok: false, body: {} }; }
   if (!r.ok) { toast(r.body.error || '영상 받기를 시작하지 못했습니다'); return; }
   aiVideo = r.body;
-  if (ai.vid !== aiVideo.id) { ai.vid = aiVideo.id; ai.corners = []; ai.tags = []; tgPpl = null; tgSel = null; ai.job = null; aiRes = null; aiCur = null; if (aiImgUrl) { URL.revokeObjectURL(aiImgUrl); aiImgUrl = null; } }
+  if (ai.vid !== aiVideo.id) { ai.vid = aiVideo.id; ai.corners = []; ai.courtC = null; aiCourtErr = ''; ai.tags = []; tgPpl = null; tgSel = null; ai.job = null; aiRes = null; aiCur = null; if (aiImgUrl) { URL.revokeObjectURL(aiImgUrl); aiImgUrl = null; } }
   aiSave(); renderAI();
-  if (aiVideo.status === 'ready') aiGetFrame(vNow() || 0); else aiWaitVideo();
+  if (aiVideo.status === 'ready') { aiGetFrame(vNow() || 0); aiCourtAuto(); } else aiWaitVideo();
 }
 function aiWaitVideo() {
   clearTimeout(aiVidT);
@@ -1633,7 +1637,7 @@ function aiWaitVideo() {
         toast(aiVideo.error ? aiVideo.error : `잘라 냈습니다 · ${fmtT(aiVideo.offset || 0)} ~ ${fmtT((aiVideo.offset || 0) + aiVideo.duration)} 남김 · 분석 구간도 이 부분으로 맞췄습니다`);
       }
       else toast('영상을 받았습니다');
-      aiGetFrame(vNow() || aiVideo.offset || 0);
+      aiGetFrame(vNow() || aiVideo.offset || 0); aiCourtAuto();
     }
   }, 1500);
 }
@@ -1712,13 +1716,34 @@ function homog(src, dst) {                   // 4점 대응으로 원근 변환 
   return [[h[0], h[1], h[2]], [h[3], h[4], h[5]], [h[6], h[7], 1]];
 }
 const hproj = (H, x, y) => { const w = H[2][0] * x + H[2][1] * y + 1; return [(H[0][0] * x + H[0][1] * y + H[0][2]) / w, (H[1][0] * x + H[1][1] * y + H[1][2]) / w]; };
-$('aiFrameBox').addEventListener('click', e => {
-  const g = aiFrameGeom(); if (!g) return;
-  if (ai.corners.length >= 4) { toast('다시 찍으려면 「다시 찍기」를 누르세요'); return; }
-  ai.corners.push([Math.round((e.clientX - g.ir.left) * g.s), Math.round((e.clientY - g.ir.top) * g.s)]);
-  if (ai.corners.length === 4) { aiShowFrame = false; toast('모서리 4개를 찍었습니다 · 화면을 접었습니다 (🖼 화면 보기로 다시 확인)'); }
+/* 코트 자동 인식: 서버가 영상 전체에서 바닥 선 · 네트를 보고 찾은 후보들(ai.courtC) 중 하나(ai.courtI)를 쓴다 */
+function aiCourtAuto() { if (!aiCourting && !aiCourtErr && !(ai.courtC && ai.courtC.length)) aiFindCourt(); }
+async function aiFindCourt() {
+  if (aiCourting) return;
+  if (!aiVideo || aiVideo.status !== 'ready') { toast('먼저 영상을 받으세요'); return; }
+  const vid = ai.vid, size = ai.court;
+  aiCourting = Date.now(); aiCourtErr = ''; ai.corners = []; ai.courtC = null; aiSave(); renderAI();
+  const tick = setInterval(renderAI, 1000);
+  let r; try { r = await aiApi('POST', `/videos/${encodeURIComponent(vid)}/court`, { court: size }, 240000); } catch (e) { r = { ok: false, body: {} }; }
+  clearInterval(tick); aiCourting = 0;
+  if (ai.vid !== vid || ai.court !== size) { aiCourtAuto(); return; }      // 그 사이 영상이나 규격이 바뀌었으면 다시
+  if (!r.ok) aiCourtErr = r.status === 404 ? 'PC 서버가 예전 버전입니다 · 서버를 껐다가 다시 켜세요' : r.body.error || '코트를 찾지 못했습니다';
+  else { ai.courtC = r.body.candidates; aiShowFrame = true; aiUseCourt(0); }
   aiSave(); renderAI();
-});
+  toast(aiCourtErr || (ai.courtC[0].sure ? '코트를 찾았습니다 · 선이 맞는지 한 번 확인하세요' : '코트를 찾았지만 확실하지 않습니다 · 선이 맞는지 확인하세요'));
+}
+function aiUseCourt(i) { ai.courtI = i; ai.corners = ai.courtC[i].corners; aiSave(); renderAI(); }
+async function aiStopServer() {
+  let r; try { r = await aiApi('POST', '/shutdown', {}); } catch (e) { r = { ok: false, body: {} }; }
+  if (r.ok && !r.body.ok) {
+    if (!confirm(`서버가 ${r.body.doing.join(' · ')} 중입니다. 지금 끄면 하던 일은 사라집니다. 그래도 끌까요?`)) return;
+    try { r = await aiApi('POST', '/shutdown', { force: true }); } catch (e) { r = { ok: false, body: {} }; }
+  }
+  if (!r.ok) { toast(r.status === 404 ? '예전 버전 서버라 버튼으로 끌 수 없습니다 · 작업 표시줄의 검은 창을 닫으세요' : r.body.error || '서버를 끄지 못했습니다'); return; }
+  clearTimeout(aiPollT); clearTimeout(aiVidT);
+  aiInfo = null; aiBlocked = false; if (aiJob && aiJob.status !== 'done') aiJob = null;
+  render(); toast('서버를 껐습니다');
+}
 $('aiImg').addEventListener('load', () => renderAI());
 addEventListener('resize', () => { if (aiImgUrl) renderAI(); });
 /* 분석 구간: "1:30", "1:02:15", "90" 같은 시각 글자 → 초. 빈 칸은 null */
@@ -1740,7 +1765,7 @@ function aiSpanOf() {
 }
 async function aiRun() {
   if (!aiVideo || aiVideo.status !== 'ready') { toast('먼저 영상을 받으세요'); return; }
-  if (ai.corners.length !== 4) { toast('코트 모서리 4개를 찍어 주세요'); return; }
+  if (ai.corners.length !== 4) { toast('먼저 2번에서 코트를 인식해야 합니다'); return; }
   const sp = aiSpanOf();
   if (sp.err) { toast(sp.err); $(sp.field).focus(); return; }
   const body = { video: ai.vid, corners: ai.corners, court: ai.court, fps: +ai.fps, model: ai.model, tiles: !!ai.tiles, skip: ai.skipIdle !== false, start: sp.start, end: sp.end,
@@ -1818,7 +1843,7 @@ const tgOf = q => ai.tags.find(g => g.t === ai.tgT && g.side === q.side && g.box
 async function tgLoad(t, fresh) {
   if (tgBusy) return;
   if (!aiVideo || aiVideo.status !== 'ready') { toast('먼저 1번에서 영상을 받으세요'); return; }
-  if (ai.corners.length !== 4) { toast('먼저 2번에서 코트 모서리 4개를 찍어 주세요'); return; }
+  if (ai.corners.length !== 4) { toast('먼저 2번에서 코트를 인식해야 합니다'); return; }
   t = Math.round(Math.max(t || 0, aiVideo.offset || 0) * 100) / 100;
   tgBusy = true; $('tgFind').disabled = true; $('tgFind').textContent = '찾는 중…';
   try {
@@ -2026,8 +2051,9 @@ function renderAI() {
   if (document.activeElement !== $('aiUrl')) $('aiUrl').value = ai.url;
   $('aiState').innerHTML = aiInfo ? `<span class="sdot on"></span>연결됨 · ${esc(aiInfo.gpu || 'CPU')}${aiInfo.busy ? ' · 분석 중' : ''}` : '<span class="sdot"></span>연결 안 됨';
   if (aiStarting) $('aiState').textContent = `서버 켜는 중… ${Math.round((Date.now() - aiStarting) / 1000)}초` + (Date.now() - aiStarting > 15000 ? ' · 검은 창이 안 떴으면 아래 안내대로 등록하세요' : '');
-  $('aiStart').classList.toggle('hide', !!aiInfo || !/Windows/.test(navigator.userAgent));
-  $('aiStart').disabled = !!aiStarting;
+  $('aiStartSrv').classList.toggle('hide', !!aiInfo || !/Windows/.test(navigator.userAgent));
+  $('aiStartSrv').disabled = !!aiStarting;
+  $('aiStopSrv').classList.toggle('hide', !aiInfo);
   $('aiSteps').classList.toggle('hide', !aiInfo);
   $('aiLocalRow').classList.toggle('hide', AI_SELF || !aiBlocked);
   $('aiOpenLocal').href = aiBase() + '/app/#analysis';
@@ -2050,20 +2076,25 @@ function renderAI() {
   for (const [id, k] of [['aiTrimS', 'trimS'], ['aiTrimE', 'trimE']]) if (document.activeElement !== $(id)) $(id).value = ai[k] || '';
   $('aiTrimInfo').textContent = v && v.status === 'ready' ? aiTrimText() : '';
   $('aiVidBar').style.width = Math.round((v && v.progress || 0) * 100) + '%';
-  // 2. 모서리
+  // 2. 코트
   const ready = v && v.status === 'ready';
-  const cornersDone = ai.corners.length === 4;            // 4개를 다 찍으면 화면을 접는다 (「화면 보기」로 다시 펼침)
-  $('aiFrameBox').classList.toggle('hide', !aiImgUrl || !ready || (cornersDone && !aiShowFrame));
-  $('aiShowFrame').classList.toggle('hide', !cornersDone || !aiImgUrl);
+  const found = ai.corners.length === 4, cand = found && ai.courtC && ai.courtC[ai.courtI];
+  $('aiFrameBox').classList.toggle('hide', !aiImgUrl || !ready || !found || !aiShowFrame);
+  $('aiShowFrame').classList.toggle('hide', !found || !aiImgUrl);
   $('aiShowFrame').textContent = aiShowFrame ? '화면 접기' : '🖼 화면 보기';
+  $('aiCourtGo').disabled = !ready || !!aiCourting;
+  $('aiCourtGo').textContent = found || aiCourtErr ? '🔍 다시 인식' : '🔍 코트 인식';
+  $('aiCourtNext').classList.toggle('hide', !(ai.courtC && ai.courtC.length > 1));
   if (aiImgUrl && $('aiImg').src !== aiImgUrl) $('aiImg').src = aiImgUrl;
-  $('aiCornerState').textContent = ai.corners.length === 4 ? '✓ 모서리 4개' : `${ai.corners.length}/4`;
+  $('aiCornerState').textContent = aiCourting ? `코트를 찾는 중… ${Math.round((Date.now() - aiCourting) / 1000)}초 (보통 10~30초)` : aiCourtErr ? '⚠ ' + aiCourtErr
+    : !found ? (ready ? '아직 인식 전' : '영상을 받으면 자동으로 찾습니다')
+    : !cand ? '✓ 코트 준비됨' : ai.courtI ? `후보 ${ai.courtI + 1}/${ai.courtC.length} · 선이 맞는지 확인하세요` : cand.sure ? '✓ 코트를 찾았습니다' : '⚠ 확실하지 않음 · 선이 맞는지 확인하세요';
   const g = ready && aiImgUrl ? aiFrameGeom() : null;
   if (g) {
-    const P = $('aiPoly'), C = ai.corners, lab = ['①', '②', '③', '④'], r = v.width / 160;
+    const P = $('aiPoly'), C = ai.corners, r = v.width / 160;
     P.setAttribute('viewBox', g.vb.join(' '));
     let extra = '';
-    if (C.length === 4) {                    // 찍은 모서리로 계산한 네트·구역선: 실제 네트와 겹치면 제대로 찍은 것
+    if (C.length === 4) {                    // 찾은 코트의 네트·구역선: 실제 네트와 겹치면 제대로 찾은 것
       const [W, L] = ai.court === '6' ? [9, 18] : [10.5, 21];
       const H = homog([[0, 0], [W, 0], [W, L], [0, L]], C);
       if (H) {
@@ -2075,8 +2106,7 @@ function renderAI() {
       }
     }
     P.innerHTML = `<rect x="0" y="0" width="${v.width}" height="${v.height}" fill="none" stroke="rgba(255,255,255,.4)" stroke-width="${r / 4}"/>` + extra +
-      (C.length > 1 ? `<polyline points="${(C.length === 4 ? [...C, C[0]] : C).map(p => p.join(',')).join(' ')}" fill="${C.length === 4 ? 'rgba(255,176,32,.12)' : 'none'}" stroke="#ffb020" stroke-width="${r / 2}"/>` : '') +
-      C.map((p, i) => `<circle cx="${p[0]}" cy="${p[1]}" r="${r}" fill="#ffb020"/><text x="${p[0] + r * 1.4}" y="${p[1] - r * 1.2}" font-size="${r * 3.4}" fill="#ffb020" font-weight="900">${lab[i]}</text>`).join('');
+      (C.length === 4 ? `<polygon points="${C.map(p => p.join(',')).join(' ')}" fill="rgba(255,176,32,.12)" stroke="#ffb020" stroke-width="${r / 2}"/>` : '');
   }
   // 3. 분석
   for (const [id, k] of [['aiNear', 'near'], ['aiCourt', 'court'], ['aiFps', 'fps'], ['aiModel', 'model'], ['aiStart', 'start'], ['aiEnd', 'end']]) if (document.activeElement !== $(id)) $(id).value = String(ai[k] ?? '');
@@ -2115,10 +2145,12 @@ function renderAI() {
 }
 $('aiBox').addEventListener('toggle', () => { ai.open = $('aiBox').open; aiSave(); if (ai.open && !aiInfo) aiPing(true); });
 $('aiPing').onclick = () => aiPing(false);
-$('aiStart').onclick = aiStart;
+$('aiStartSrv').onclick = aiStartServer;
+$('aiStopSrv').onclick = aiStopServer;
 $('aiUrl').addEventListener('change', () => aiPing(false));
 $('aiFetch').onclick = aiFetch;
-$('aiFrame').onclick = () => { aiShowFrame = true; aiGetFrame(vScene() || ai.frameT || 0); };
+$('aiCourtGo').onclick = aiFindCourt;
+$('aiCourtNext').onclick = () => { aiShowFrame = true; aiUseCourt((ai.courtI + 1) % ai.courtC.length); };
 for (const [id, k] of [['aiTrimS', 'trimS'], ['aiTrimE', 'trimE']]) $(id).onchange = () => { ai[k] = $(id).value.trim(); aiSave(); renderAI(); };
 for (const [btn, k] of [['aiTrimSNow', 'trimS'], ['aiTrimENow', 'trimE']]) $(btn).onclick = () => {
   const t = vNow(); if (t == null) { toast('먼저 영상을 불러오세요'); return; }
@@ -2126,11 +2158,10 @@ for (const [btn, k] of [['aiTrimSNow', 'trimS'], ['aiTrimENow', 'trimE']]) $(btn
 };
 $('aiTrimGo').onclick = aiTrim;
 $('aiRefetch').onclick = aiRefetch;
-$('aiClear').onclick = () => { ai.corners = []; aiShowFrame = false; aiSave(); renderAI(); };
 $('aiShowFrame').onclick = () => { aiShowFrame = !aiShowFrame; renderAI(); };
 $('aiRun').onclick = aiRun;
 $('aiCancel').onclick = aiCancel;
-for (const [id, k] of [['aiNear', 'near'], ['aiCourt', 'court'], ['aiFps', 'fps'], ['aiModel', 'model'], ['aiStart', 'start'], ['aiEnd', 'end']]) $(id).onchange = () => { ai[k] = $(id).value.trim(); aiSave(); aiCandKey = ''; render(); };
+for (const [id, k] of [['aiNear', 'near'], ['aiCourt', 'court'], ['aiFps', 'fps'], ['aiModel', 'model'], ['aiStart', 'start'], ['aiEnd', 'end']]) $(id).onchange = () => { ai[k] = $(id).value.trim(); aiSave(); aiCandKey = ''; render(); if (k === 'court' && aiVideo && aiVideo.status === 'ready') aiFindCourt(); };
 for (const [btn, k] of [['aiStartNow', 'start'], ['aiEndNow', 'end']]) $(btn).onclick = () => {
   const t = vNow(); if (t == null) { toast('먼저 영상을 불러오세요'); return; }
   ai[k] = fmtT(Math.floor(t)); aiSave(); renderAI();

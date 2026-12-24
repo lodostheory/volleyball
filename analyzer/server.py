@@ -8,7 +8,8 @@ API
   POST /videos {url}               유튜브 영상 받기 시작 → {id}
   GET  /videos                     받은 영상 목록 (+ videos 폴더에 넣은 영상)
   GET  /videos/<id>                받기 진행·영상 정보
-  GET  /videos/<id>/frame?t=초&w=폭  그 시각 화면(JPEG) — 코트 모서리 찍기용
+  GET  /videos/<id>/frame?t=초&w=폭  그 시각 화면(JPEG)
+  POST /videos/<id>/court {court}   코트 자동 인식 → {candidates: [{corners, score, sure}]} (10~30초)
   POST /videos/<id>/trim {start, end}  받은 영상의 앞뒤 잘라 내기 (유튜브 시각)
   POST /videos/<id>/people {t, corners, court}  그 화면에서 코트 안 사람 찾기 — 선수 번호 매기기용
   POST /jobs {video, corners, court, fps, start, end, model, tiles, skip, tags}  분석 시작 → {id}
@@ -18,12 +19,14 @@ API
   POST /jobs/<id>/cancel           분석 취소
   GET  /jobs/<id>/excel            엑셀 리포트 내려받기
   POST /jobs/<id>/events/delete {index, t}  후보 하나 삭제 (JSON · 엑셀 다시 저장)
+  POST /shutdown {force}           서버 끄기 (분석 · 받기 중이면 force 가 있어야 함)
   POST /jobs/clear                 끝난 분석 결과 전체 삭제 (JSON · 엑셀, 돌아가는 분석은 그대로)
 """
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 import threading
@@ -38,11 +41,12 @@ import cv2
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import court as court_finder  # noqa: E402
 import volleyball_analyzer as va  # noqa: E402
 from trim import trim_in_place  # noqa: E402
 from youtube import download, youtube_id  # noqa: E402
 
-VERSION = '1.1'
+VERSION = '1.2'
 DATA = HERE / 'data'
 VID_DIR, RES_DIR, LOCAL_DIR = DATA / 'videos', DATA / 'results', HERE / 'videos'
 ALLOWED_ORIGIN = re.compile(r'^(https://lodostheory\.github\.io|https?://(localhost|127\.0\.0\.1)(:\d+)?)$')
@@ -60,6 +64,9 @@ DEVICE, GPU = 'cpu', ''                           # 서버를 켤 때 한 번 �
 state_lock = threading.Lock()
 run_lock = threading.Lock()                        # 분석은 한 번에 하나씩 (GPU·CPU 를 다 쓰므로)
 PORT = 8765
+court_lock = threading.Lock()
+court_cache: dict[tuple, object] = {}              # (경로, 수정 시각[, 규격]) → 배경 그림 / 코트 후보
+server = None
 
 
 def log(*a):
@@ -194,6 +201,41 @@ def read_corners(body: dict) -> tuple[list, str]:
     if court_size not in va.COURTS:
         raise ValueError('court 는 9 또는 6')
     return [[float(x), float(y)] for x, y in corners], court_size
+
+
+def find_court(v: dict, body: dict) -> dict:
+    """영상 전체를 훑어 코트 네 모서리를 자동으로 찾는다. 같은 영상은 다시 계산하지 않는다"""
+    if v['status'] != 'ready':
+        raise ValueError('준비된 영상이 아닙니다')
+    size = str(body.get('court', '9'))
+    if size not in va.COURTS:
+        raise ValueError('court 는 9 또는 6')
+    with court_lock:
+        key = (v['path'], os.path.getmtime(v['path']))
+        for k in [k for k in court_cache if k[:2] != key]:   # 배경 그림은 지금 영상 것만 남긴다
+            del court_cache[k]
+        if (*key, size) not in court_cache:
+            t0 = time.time()
+            try:
+                found, court_cache[key] = court_finder.detect_video(v['path'], size, court_cache.get(key))
+            except court_finder.CourtError as e:
+                raise ValueError(str(e)) from None
+            court_cache[(*key, size)] = found
+            log('코트 인식', v['id'], f"{size}인제 · 점수 {found[0]['score']} · {'확실' if found[0]['sure'] else '확인 필요'} · {time.time() - t0:.0f}초")
+        return {'candidates': court_cache[(*key, size)]}
+
+
+def shutdown(body: dict) -> dict:
+    """서버 끄기. 하던 일이 있으면 force 로 한 번 더 확인받고, 파일을 고치는 중(자르기)에는 끄지 않는다"""
+    if any(v['status'] == 'trimming' for v in videos.values()):
+        raise ValueError('영상을 자르는 중입니다. 끝난 뒤에 끄세요')
+    doing = ['분석'] if any(j['status'] in ('queued', 'running') for j in jobs.values()) else []
+    doing += ['영상 받기'] if any(v['status'] == 'downloading' for v in videos.values()) else []
+    if doing and not body.get('force'):
+        return {'ok': False, 'doing': doing}
+    log('화면에서 서버 끄기를 눌렀습니다')
+    threading.Timer(0.3, server.shutdown).start()            # 이 답을 보낸 뒤에 끈다
+    return {'ok': True}
 
 
 def read_tags(body: dict) -> list[dict]:
@@ -471,6 +513,13 @@ class Handler(BaseHTTPRequestHandler):
                 if not v:
                     return self._err(404, '영상이 없습니다')
                 return self._json(find_people(v, body))
+            if len(parts) == 3 and parts[0] == 'videos' and parts[2] == 'court':
+                v = videos.get(parts[1])
+                if not v:
+                    return self._err(404, '영상이 없습니다')
+                return self._json(find_court(v, body))
+            if parts == ['shutdown']:
+                return self._json(shutdown(body))
             if parts == ['jobs']:
                 return self._json(job_public(start_job(body), False))
             if parts == ['jobs', 'clear']:
@@ -542,7 +591,7 @@ def clear_results() -> dict:
 
 
 def main():
-    global PORT, DEVICE, GPU
+    global PORT, DEVICE, GPU, server
     for s in (sys.stdout, sys.stderr):              # 콘솔·파일 어디로 출력해도 한글이 깨지거나 멈추지 않게
         try:
             s.reconfigure(encoding='utf-8', errors='replace')
@@ -559,7 +608,7 @@ def main():
     if DEVICE.startswith('cuda'):
         import torch
         GPU = torch.cuda.get_device_name(0)
-    srv = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
+    srv = server = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
     print('=' * 64)
     print(f' 🏐 배구 영상 인식 서버  http://127.0.0.1:{PORT}   (장치: {GPU or DEVICE})')
     print(' 사이트 「📹 경기 분석」 탭 → 「🤖 AI 영상 인식」에서 사용하세요.')
@@ -569,6 +618,8 @@ def main():
         srv.serve_forever()
     except KeyboardInterrupt:
         pass
+    print('서버를 껐습니다.', flush=True)
+    os._exit(0)                                              # 돌아가던 분석 스레드를 기다리지 않고 바로 끝낸다
 
 
 if __name__ == '__main__':

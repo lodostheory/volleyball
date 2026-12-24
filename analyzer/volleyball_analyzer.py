@@ -795,38 +795,6 @@ def save_excel(result: dict, path: str) -> str:
 # ---------------------------------------------------------------------------------------------
 # 명령줄
 # ---------------------------------------------------------------------------------------------
-def pick_corners(frame) -> list[list[float]]:
-    """첫 화면에서 코트 모서리 4개를 마우스로 찍는다 (먼 쪽 왼쪽 → 먼 쪽 오른쪽 → 가까운 쪽 오른쪽 → 가까운 쪽 왼쪽)"""
-    pts, win = [], 'Court corners: far-left, far-right, near-right, near-left | Enter=OK Backspace=undo Esc=quit'
-    scale = min(1.0, 1600 / frame.shape[1])
-    view = cv2.resize(frame, None, fx=scale, fy=scale)
-
-    def on_mouse(ev, x, y, *_):
-        if ev == cv2.EVENT_LBUTTONDOWN and len(pts) < 4:
-            pts.append([x / scale, y / scale])
-
-    cv2.namedWindow(win)
-    cv2.setMouseCallback(win, on_mouse)
-    while True:
-        img = view.copy()
-        for i, (x, y) in enumerate(pts):
-            cv2.circle(img, (int(x * scale), int(y * scale)), 6, (0, 255, 255), -1)
-            cv2.putText(img, str(i + 1), (int(x * scale) + 8, int(y * scale) - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 255), 2)
-        if len(pts) > 1:
-            cv2.polylines(img, [np.array([[x * scale, y * scale] for x, y in pts], np.int32)], len(pts) == 4, (0, 255, 255), 2)
-        cv2.imshow(win, img)
-        key = cv2.waitKey(30) & 0xFF
-        if key in (13, 10) and len(pts) == 4:
-            break
-        if key == 8 and pts:
-            pts.pop()
-        if key == 27:
-            cv2.destroyAllWindows()
-            sys.exit('취소했습니다')
-    cv2.destroyAllWindows()
-    return pts
-
-
 def main():
     for s in (sys.stdout, sys.stderr):
         try:
@@ -837,7 +805,7 @@ def main():
     src = ap.add_mutually_exclusive_group(required=True)
     src.add_argument('--video', help='영상 파일 경로')
     src.add_argument('--youtube', help='유튜브 주소 (yt-dlp 로 받아서 분석)')
-    ap.add_argument('--corners', help='코트 모서리 픽셀 "x,y x,y x,y x,y" (먼 쪽 왼쪽부터 시계 방향). 없으면 마우스로 찍기')
+    ap.add_argument('--corners', help='코트 모서리 픽셀 "x,y x,y x,y x,y" (먼 쪽 왼쪽부터 시계 방향). 없으면 자동으로 찾음')
     ap.add_argument('--court', choices=['9', '6'], default='9', help='9인제(21×10.5m) / 6인제(18×9m)')
     ap.add_argument('--fps', type=float, default=10, help='초당 분석 프레임 수 (높을수록 정확·느림)')
     ap.add_argument('--start', type=float, default=0, help='분석 시작(초)')
@@ -861,14 +829,14 @@ def main():
     if a.corners:
         corners = [[float(v) for v in p.split(',')] for p in a.corners.split()]
     else:
-        cap = cv2.VideoCapture(str(path))
-        cap.set(cv2.CAP_PROP_POS_MSEC, a.start * 1000)
-        ok, frame = cap.read()
-        cap.release()
-        if not ok:
-            sys.exit('영상을 읽을 수 없습니다')
-        corners = pick_corners(frame)
-        print('코트 모서리:', ' '.join(f'{x:.0f},{y:.0f}' for x, y in corners))
+        import court as court_finder
+        print('코트를 찾는 중…')
+        try:
+            best = court_finder.detect_video(path, a.court)[0][0]
+        except court_finder.CourtError as e:
+            sys.exit(str(e))
+        corners = best['corners']
+        print('코트 모서리:', ' '.join(f'{x:.0f},{y:.0f}' for x, y in corners), '' if best['sure'] else '(확실하지 않음 — 틀렸으면 --corners 로 직접 지정)')
     court = Court(corners, a.court)
     an = VolleyballAnalyzer(ball_model=a.ball_model, size=a.model, device=a.device, tiles=a.tiles, use_mask=not a.no_mask)
     res = an.analyze(path, court, fps=a.fps, start=a.start, end=a.end, annotate=a.annotate, skip=not a.no_skip,
