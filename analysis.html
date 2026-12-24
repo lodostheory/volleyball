@@ -278,10 +278,11 @@ details.aibox>summary small{font-weight:600;color:var(--muted);font-size:12px}
       <summary>🤖 AI 영상 인식 <small>PC 에서 서버(run_server.bat)를 켜면 영상을 받아 자르고, 번호를 매긴 선수별로 동작을 자동 기록합니다</small></summary>
       <div class="row" style="margin-top:8px">
         <input id="aiUrl" class="grow mono" placeholder="http://127.0.0.1:8765">
+        <button class="btn primary hide" id="aiStart" title="이 PC 의 run_server.bat 을 실행합니다">▶ 서버 켜기</button>
         <button class="btn" id="aiPing">연결 확인</button>
         <span class="muted" id="aiState"></span>
       </div>
-      <div class="muted" id="aiHelp" style="margin-top:6px;line-height:1.55">이 기능은 PC 에서만 됩니다. 저장소의 <span class="mono">analyzer\run_server.bat</span> 를 실행하면(처음 한 번은 설치에 몇 분) 서버가 켜집니다. 자세한 방법은 <a href="https://github.com/lodostheory/volleyball/tree/main/analyzer" target="_blank" rel="noopener" style="color:var(--accent)">analyzer 안내</a>. 본인 또는 권한이 있는 영상만 받으세요.</div>
+      <div class="muted" id="aiHelp" style="margin-top:6px;line-height:1.55">이 기능은 PC 에서만 됩니다. 「▶ 서버 켜기」를 누르면 <span class="mono">analyzer\run_server.bat</span> 이 실행됩니다. <b>버튼을 쓰려면 처음 한 번만 <span class="mono">analyzer\install_button.bat</span> 을 더블클릭해 등록하세요.</b> 서버를 끄려면 작업 표시줄의 검은 창을 닫으면 됩니다. 자세한 방법은 <a href="https://github.com/lodostheory/volleyball/tree/main/analyzer" target="_blank" rel="noopener" style="color:var(--accent)">analyzer 안내</a>. 본인 또는 권한이 있는 영상만 받으세요.</div>
       <div class="row hide" id="aiLocalRow" style="margin-top:8px">
         <a class="btn primary" id="aiOpenLocal" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none">🖥 PC 서버 주소에서 분석 화면 열기</a>
         <span class="muted" style="flex:1 1 220px">서버가 켜져 있는데도 연결이 안 되면, 브라우저가 이 공개 사이트의 PC 접근을 막은 것입니다. 이 버튼으로 열면(화면과 서버가 같은 주소) 권한 없이 바로 연결됩니다. 기록은 서버에 저장해 두면 양쪽에서 불러올 수 있습니다.</span>
@@ -1583,7 +1584,7 @@ async function aiPing(quiet) {
   try { const r = await aiApi('GET', '/health'); aiInfo = r.ok ? r.body : null; } catch (e) { aiInfo = null; }
   aiBlocked = !aiInfo;
   if (!aiInfo) {
-    if (!quiet) toast(AI_SELF ? '분석 서버에 연결할 수 없습니다 · run_server.bat 창이 켜져 있는지 확인하세요'
+    if (!quiet) toast(AI_SELF ? '분석 서버에 연결할 수 없습니다 · 「▶ 서버 켜기」를 누르거나 run_server.bat 을 실행하세요'
       : '연결할 수 없습니다 · 서버가 꺼져 있거나 브라우저가 막았습니다 (아래 「PC 서버 주소에서 열기」)');
     renderAI(); return;
   }
@@ -1592,6 +1593,23 @@ async function aiPing(quiet) {
   if (aiVideo && aiVideo.status === 'ready' && !aiImgUrl) aiGetFrame(ai.frameT || 0);
   if (ai.job) aiWatch();
   renderAI();
+}
+/* 서버 켜기: 웹페이지는 PC 의 파일을 직접 실행할 수 없어, install_button.bat 이 윈도에 등록해 둔 전용 주소를 연다 → run_server.bat */
+let aiStarting = 0;                           // 켜는 중이면 시작한 시각
+async function aiStart() {
+  if (aiStarting) return;
+  aiStarting = Date.now(); renderAI();
+  const f = document.createElement('iframe');  // 등록이 안 된 PC 에서도 지금 화면이 넘어가지 않게 숨은 틀에서 연다
+  f.style.display = 'none'; f.src = 'vbmania-server:start'; document.body.appendChild(f);
+  let on = false;
+  while (!on && Date.now() - aiStarting < 90000) {
+    await new Promise(r => setTimeout(r, 1500));
+    try { on = (await aiApi('GET', '/health')).ok; } catch (e) {}
+    renderAI();
+  }
+  f.remove(); aiStarting = 0;
+  await aiPing(true);
+  toast(aiInfo ? '서버가 켜졌습니다' : '서버에 연결되지 않았습니다 · 검은 창이 안 떴으면 install_button.bat 을 한 번 실행하고, 창에서 설치 중이면 끝난 뒤 「연결 확인」을 누르세요');
 }
 async function aiFetch() {
   if (!ytId(M.video || '')) { toast('먼저 위 「경기 영상」에서 유튜브 영상을 불러오세요'); return; }
@@ -2007,6 +2025,9 @@ function renderAI() {
   renderTags(); renderDoubts();
   if (document.activeElement !== $('aiUrl')) $('aiUrl').value = ai.url;
   $('aiState').innerHTML = aiInfo ? `<span class="sdot on"></span>연결됨 · ${esc(aiInfo.gpu || 'CPU')}${aiInfo.busy ? ' · 분석 중' : ''}` : '<span class="sdot"></span>연결 안 됨';
+  if (aiStarting) $('aiState').textContent = `서버 켜는 중… ${Math.round((Date.now() - aiStarting) / 1000)}초` + (Date.now() - aiStarting > 15000 ? ' · 검은 창이 안 떴으면 아래 안내대로 등록하세요' : '');
+  $('aiStart').classList.toggle('hide', !!aiInfo || !/Windows/.test(navigator.userAgent));
+  $('aiStart').disabled = !!aiStarting;
   $('aiSteps').classList.toggle('hide', !aiInfo);
   $('aiLocalRow').classList.toggle('hide', AI_SELF || !aiBlocked);
   $('aiOpenLocal').href = aiBase() + '/app/#analysis';
@@ -2094,6 +2115,7 @@ function renderAI() {
 }
 $('aiBox').addEventListener('toggle', () => { ai.open = $('aiBox').open; aiSave(); if (ai.open && !aiInfo) aiPing(true); });
 $('aiPing').onclick = () => aiPing(false);
+$('aiStart').onclick = aiStart;
 $('aiUrl').addEventListener('change', () => aiPing(false));
 $('aiFetch').onclick = aiFetch;
 $('aiFrame').onclick = () => { aiShowFrame = true; aiGetFrame(vScene() || ai.frameT || 0); };
