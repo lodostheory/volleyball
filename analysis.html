@@ -1565,6 +1565,7 @@ let aiCourting = 0, aiCourtErr = '';     // 코트를 찾는 중이면 시작한
 let aiInfo = null, aiVideo = null, aiJob = null, aiRes = null, aiCur = null, aiImgUrl = null, aiSpan = null, aiPollT = 0, aiVidT = 0, aiCandKey = '';
 const aiSave = () => lsSet(AI_KEY, ai);
 const aiBase = () => (ai.url || AI_DEFAULT).trim().replace(/\/+$/, '');
+let aiStopping = false;
 let aiBlocked = false;                        // 서버에 닿지 못함 (꺼져 있거나, 브라우저가 공개 사이트의 PC 접근을 막음)
 async function aiApi(method, path, body, wait = 20000) {
   const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), wait);
@@ -1734,15 +1735,36 @@ async function aiFindCourt() {
 }
 function aiUseCourt(i) { ai.courtI = i; ai.corners = ai.courtC[i].corners; aiSave(); renderAI(); }
 async function aiStopServer() {
-  let r; try { r = await aiApi('POST', '/shutdown', {}); } catch (e) { r = { ok: false, body: {} }; }
+  if (aiStopping) return;
+  aiStopping = true; renderAI();
+  const ask = async body => { try { return await aiApi('POST', '/shutdown', body, 6000); } catch (e) { return { ok: false, body: {} }; } };
+  let r = await ask({}), keep = false;
   if (r.ok && !r.body.ok) {
-    if (!confirm(`서버가 ${r.body.doing.join(' · ')} 중입니다. 지금 끄면 하던 일은 사라집니다. 그래도 끌까요?`)) return;
-    try { r = await aiApi('POST', '/shutdown', { force: true }); } catch (e) { r = { ok: false, body: {} }; }
+    if (confirm(`서버가 ${r.body.doing.join(' · ')} 중입니다. 지금 끄면 하던 일은 사라집니다. 그래도 끌까요?`)) r = await ask({ force: true });
+    else keep = true;
   }
-  if (!r.ok) { toast(r.status === 404 ? '예전 버전 서버라 버튼으로 끌 수 없습니다 · 작업 표시줄의 검은 창을 닫으세요' : r.body.error || '서버를 끄지 못했습니다'); return; }
+  // 답만 믿지 않고 정말 꺼졌는지 확인한다 (이미 꺼져 있던 서버도 여기서 걸러짐)
+  let off = false;
+  for (let i = 0; !keep && !off && i < (r.ok ? 10 : 2); i++) { await new Promise(f => setTimeout(f, 400)); off = !await aiAlive(); }
+  aiStopping = false;
+  if (off) { aiGone(); toast('서버가 꺼졌습니다'); return; }
+  renderAI();
+  toast(keep ? '서버를 끄지 않았습니다' : r.status === 404 ? '예전 버전 서버라 버튼으로 끌 수 없습니다 · 작업 표시줄의 검은 창을 닫으세요'
+    : r.body.error || '서버가 답하지 않습니다 · 작업 표시줄의 검은 창을 닫으세요');
+}
+async function aiAlive() {                    // 시간 초과는 바빠서 늦는 것이므로 켜진 것으로 본다
+  try { await aiApi('GET', '/health', null, 3000); return true; } catch (e) { return e.name === 'AbortError'; }
+}
+function aiGone() {
   clearTimeout(aiPollT); clearTimeout(aiVidT);
   aiInfo = null; aiBlocked = false; if (aiJob && aiJob.status !== 'done') aiJob = null;
-  render(); toast('서버를 껐습니다');
+  render();
+}
+// 검은 창을 닫는 등 다른 데서 꺼진 서버를 「연결됨」으로 보여 주지 않게 가끔 확인한다
+async function aiCheck() {
+  if (!aiInfo || aiStopping || aiStarting || document.hidden || !ai.open) return;
+  if (await aiAlive() || await aiAlive()) return;
+  if (aiInfo && !aiStopping) aiGone();
 }
 $('aiImg').addEventListener('load', () => renderAI());
 addEventListener('resize', () => { if (aiImgUrl) renderAI(); });
@@ -2054,6 +2076,7 @@ function renderAI() {
   $('aiStartSrv').classList.toggle('hide', !!aiInfo || !/Windows/.test(navigator.userAgent));
   $('aiStartSrv').disabled = !!aiStarting;
   $('aiStopSrv').classList.toggle('hide', !aiInfo);
+  $('aiStopSrv').disabled = aiStopping; $('aiStopSrv').textContent = aiStopping ? '끄는 중…' : '■ 서버 끄기';
   $('aiSteps').classList.toggle('hide', !aiInfo);
   $('aiLocalRow').classList.toggle('hide', AI_SELF || !aiBlocked);
   $('aiOpenLocal').href = aiBase() + '/app/#analysis';
@@ -2147,6 +2170,7 @@ $('aiBox').addEventListener('toggle', () => { ai.open = $('aiBox').open; aiSave(
 $('aiPing').onclick = () => aiPing(false);
 $('aiStartSrv').onclick = aiStartServer;
 $('aiStopSrv').onclick = aiStopServer;
+setInterval(aiCheck, 10000); document.addEventListener('visibilitychange', aiCheck);
 $('aiUrl').addEventListener('change', () => aiPing(false));
 $('aiFetch').onclick = aiFetch;
 $('aiCourtGo').onclick = aiFindCourt;

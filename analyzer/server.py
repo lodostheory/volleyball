@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import queue
 import re
 import sys
 import threading
@@ -46,7 +47,7 @@ import volleyball_analyzer as va  # noqa: E402
 from trim import trim_in_place  # noqa: E402
 from youtube import download, youtube_id  # noqa: E402
 
-VERSION = '1.2'
+VERSION = '1.3'
 DATA = HERE / 'data'
 VID_DIR, RES_DIR, LOCAL_DIR = DATA / 'videos', DATA / 'results', HERE / 'videos'
 ALLOWED_ORIGIN = re.compile(r'^(https://lodostheory\.github\.io|https?://(localhost|127\.0\.0\.1)(:\d+)?)$')
@@ -69,8 +70,32 @@ court_cache: dict[tuple, object] = {}              # (경로, 수정 시각[, �
 server = None
 
 
+log_lines: queue.SimpleQueue = queue.SimpleQueue()
+
+
 def log(*a):
-    print(time.strftime('%H:%M:%S'), *a, flush=True)
+    """검은 창에 한 줄 쓰기. 창이 멈춰 있어도(마우스로 글자를 선택한 상태) 서버까지 멈추지 않게 따로 쓴다"""
+    log_lines.put(' '.join(map(str, (time.strftime('%H:%M:%S'), *a))))
+
+
+def write_log():
+    while True:
+        print(log_lines.get(), flush=True)
+
+
+def no_quick_edit():
+    """창을 클릭하면 '선택' 상태가 되어 프로그램이 멈추는 윈도우 기능(빠른 편집)을 이 창에서만 끈다"""
+    if os.name != 'nt':
+        return
+    import ctypes
+    from ctypes import wintypes
+    k = ctypes.WinDLL('kernel32')
+    k.GetStdHandle.restype = wintypes.HANDLE
+    k.GetConsoleMode.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+    k.SetConsoleMode.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    h, mode = k.GetStdHandle(-10), wintypes.DWORD()
+    if k.GetConsoleMode(h, ctypes.byref(mode)):
+        k.SetConsoleMode(h, (mode.value & ~0x40) | 0x80)     # 0x40 빠른 편집, 0x80 확장 설정 사용
 
 
 # ---------------------------------------------------------------------------------------------
@@ -608,17 +633,18 @@ def main():
     if DEVICE.startswith('cuda'):
         import torch
         GPU = torch.cuda.get_device_name(0)
+    no_quick_edit()
+    threading.Thread(target=write_log, daemon=True).start()
     srv = server = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
     print('=' * 64)
     print(f' 🏐 배구 영상 인식 서버  http://127.0.0.1:{PORT}   (장치: {GPU or DEVICE})')
     print(' 사이트 「📹 경기 분석」 탭 → 「🤖 AI 영상 인식」에서 사용하세요.')
-    print(' 이 창을 닫으면 서버가 꺼집니다. 영상은 data\\videos, 결과는 data\\results 에 저장됩니다.')
+    print(' 이 창을 닫거나 사이트의 「■ 서버 끄기」를 누르면 꺼집니다. 영상은 data\\videos, 결과는 data\\results 에 저장됩니다.')
     print('=' * 64, flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
         pass
-    print('서버를 껐습니다.', flush=True)
     os._exit(0)                                              # 돌아가던 분석 스레드를 기다리지 않고 바로 끝낸다
 
 
