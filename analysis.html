@@ -212,6 +212,20 @@ details.aibox>summary small{font-weight:600;color:var(--muted);font-size:12px}
 .cands .cand>button[data-i]{flex:1;min-width:0}
 .cands button.cx{flex:none;width:30px;padding:0;text-align:center;color:var(--muted);opacity:1;text-decoration:none}
 .cands button.cx:hover{color:#fff;background:var(--bad,#c0392b)}
+#aiAllBox{display:flex;flex-direction:column;min-height:0;flex:1 1 auto}
+.tagbox{background:#0b1d2a55;border:1px solid var(--line);border-radius:10px;padding:9px 10px;margin-bottom:10px}
+.tgframe{position:relative;border-radius:8px;overflow:hidden;user-select:none}
+.tgframe img{display:block;width:100%;height:auto}
+.tgframe svg{position:absolute;inset:0;width:100%;height:100%}
+.tgframe rect{cursor:pointer}
+.doubt{background:var(--panel2);border:1px dashed #ffb020;border-radius:8px;padding:6px 8px;font-size:12.5px}
+.doubt .dw{color:var(--muted);font-size:11.5px;margin:3px 0 5px}
+.doubt .row{gap:4px}
+.doubt select{height:28px;font-size:12px;max-width:110px}
+.cands .doubt button{padding:4px 8px;background:#0b1d2a;border:1.5px solid var(--line)}
+.cands .doubt button.go{background:none;border:0;padding:0;font-weight:800}
+.cands .doubt button.g1{border-color:var(--accent);color:var(--accent)}
+.rloose td{color:var(--muted)}
 .aimap{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px 10px;margin-top:6px}
 .aimap label{display:flex;gap:6px;align-items:center;font-size:12px}
 .aimap select{height:30px;font-size:12px;flex:1}
@@ -261,7 +275,7 @@ details.aibox>summary small{font-weight:600;color:var(--muted);font-size:12px}
 
   <section class="card" style="grid-area:ai">
     <details class="aibox" id="aiBox">
-      <summary>💾 영상 받기 · 자르기 <small>PC 에서 서버(run_server.bat)를 켜면 유튜브 영상을 받아 필요 없는 앞뒤를 잘라 낼 수 있습니다</small></summary>
+      <summary>🤖 AI 영상 인식 <small>PC 에서 서버(run_server.bat)를 켜면 영상을 받아 자르고, 번호를 매긴 선수별로 동작을 자동 기록합니다</small></summary>
       <div class="row" style="margin-top:8px">
         <input id="aiUrl" class="grow mono" placeholder="http://127.0.0.1:8765">
         <button class="btn" id="aiPing">연결 확인</button>
@@ -274,7 +288,7 @@ details.aibox>summary small{font-weight:600;color:var(--muted);font-size:12px}
       </div>
       <div id="aiSteps" class="hide">
         <div class="aistep">
-          <h4>영상 받기</h4>
+          <h4>1. 영상 받기 · 자르기</h4>
           <div class="row"><button class="btn" id="aiFetch">위에서 불러온 유튜브 영상 받기</button><span class="muted" id="aiVid"></span></div>
           <div class="prog hide" id="aiVidBarBox"><div id="aiVidBar"></div></div>
           <div class="hide" id="aiTrimBox" style="margin-top:8px">
@@ -291,15 +305,23 @@ details.aibox>summary small{font-weight:600;color:var(--muted);font-size:12px}
             <div class="muted" id="aiTrimInfo" style="margin-top:4px"></div>
           </div>
         </div>
-        <div class="aistep" id="aiStep2" hidden>
+        <div class="aistep" id="aiStep2">
           <h4>2. 코트 모서리 찍기</h4>
           <div class="row"><button class="btn sm" id="aiFrame">지금 영상 시각의 화면 가져오기</button><button class="btn sm" id="aiClear">다시 찍기</button><button class="btn sm hide" id="aiShowFrame">🖼 화면 보기</button><span class="muted" id="aiCornerState"></span></div>
           <div class="muted" style="margin-top:4px;line-height:1.55">코트 <b>바닥 선의 네 모서리</b>를 ① 먼 쪽 왼쪽 → ② 먼 쪽 오른쪽 → ③ 가까운 쪽 오른쪽 → ④ 가까운 쪽 왼쪽 순서로 누르세요. 모서리가 화면 밖이면 둘레의 빗금 여백에 짐작해서 찍으면 됩니다. 4개를 찍으면 계산된 <b style="color:#ff6b6b">네트 위치(빨간 선)</b>가 그려지니, 실제 네트 바로 아래 바닥과 겹치는지 확인하세요. 카메라는 엔드라인 뒤 높은 곳에 고정된 영상이 가장 정확합니다.</div>
           <div class="aiframe hide" id="aiFrameBox"><img id="aiImg" alt="코트 화면"><svg id="aiPoly" preserveAspectRatio="none"></svg></div>
         </div>
-        <div class="aistep" id="aiStep3" hidden>
+        <div class="aistep" id="aiStep3">
           <h4>3. 분석</h4>
-          <div class="opts" style="margin-top:0">
+          <div class="tagbox">
+            <b>① 선수 번호 매기기</b> <span class="muted" id="tgState"></span>
+            <div class="muted" style="margin:4px 0;line-height:1.55">선수들이 자기 자리에 서 있는 장면(서브 직전이 가장 좋음)에서 「선수 찾기」를 누르면 자리대로 번호가 매겨집니다. 틀린 사람은 눌러서 고치세요. AI 는 매겨 둔 선수의 <b>옷차림과 자리</b>로 누구인지 알아봅니다. 옷이 비슷한 선수가 많으면 2~3장면에서 매길수록 정확합니다.</div>
+            <div class="row"><button class="btn" id="tgFind">👥 지금 장면에서 선수 찾기</button><button class="btn sm hide" id="tgView"></button><button class="btn sm hide" id="tgClear">번호 모두 지우기</button></div>
+            <div class="tgframe hide" id="tgBox"><img id="tgImg" alt="선수 번호 매기기 화면"><svg id="tgSvg" preserveAspectRatio="none"></svg></div>
+            <div class="row hide" id="tgPick" style="margin-top:6px"></div>
+          </div>
+          <b>② 분석하기</b>
+          <div class="opts" style="margin-top:4px">
             <span>우리 팀 <select id="aiNear"><option value="home">가까운 쪽(화면 아래)</option><option value="away">먼 쪽(화면 위)</option></select></span>
             <span>규격 <select id="aiCourt"><option value="9">9인제 21×10.5m</option><option value="6">6인제 18×9m</option></select></span>
             <span>초당 <select id="aiFps"><option>5</option><option>10</option><option>15</option><option>30</option></select>장</span>
@@ -327,15 +349,23 @@ details.aibox>summary small{font-weight:600;color:var(--muted);font-size:12px}
     <div class="pgrid">
       <div class="review hide" id="aiResult">
         <h4>4. 결과 검토 <small class="muted" id="aiSum"></small></h4>
-        <div class="row">
-          <button class="btn primary" id="aiReview">▶ 후보 검토 시작</button>
+        <div class="row" id="aiAutoRow">
+          <button class="btn primary" id="aiAuto" title="선수가 분명한 후보만 선수별 기록에 넣고, 나머지는 「확인 필요」에 남깁니다">🤖 선수별 자동 기록</button>
+          <select id="aiTh" title="선수를 얼마나 확신할 때 자동으로 기록할지" style="height:32px;font-size:12px"><option value="0.9">엄격하게</option><option value="0.8">보통</option><option value="0.65">느슨하게</option></select>
+        </div>
+        <div class="row" style="margin-top:6px"><button class="chip" id="aiTabD"></button><button class="chip" id="aiTabA"></button></div>
+        <div class="cands doubts" id="aiDoubts"></div>
+        <div id="aiAllBox">
+        <div class="row" style="margin-top:6px">
+          <button class="btn" id="aiReview">▶ 후보 검토 시작</button>
           <button class="btn" id="aiExcel">⬇ 엑셀 리포트</button>
           <button class="btn danger" id="aiClearAll" title="PC 서버에 쌓인 AI 분석 결과(후보 · 엑셀)를 모두 지웁니다. 기록한 랠리는 그대로">🗑 결과 전체 삭제</button>
           <label class="muted"><input type="checkbox" id="aiAutoPos" style="height:auto"> 후보마다 보드에 선수 위치 반영</label>
         </div>
-        <details class="rhelp"><summary class="muted">사용법</summary><div class="muted">후보를 누르면 그 장면을 영상으로 보여 주고, 패드에 AI 가 추정한 팀·동작을 미리 골라 둡니다. 선수 번호와 평가만 누르면(또는 코드 입력) 그 장면 시각으로 기록되고 다음 후보로 넘어갑니다. 한 번 고른 선수는 그 트랙에 연결되어 다음부터 자동으로 골라집니다.</div></details>
+        <details class="rhelp"><summary class="muted">사용법</summary><div class="muted">「🤖 선수별 자동 기록」은 분명한 후보만 기록에 넣고 나머지는 「확인 필요」에 모읍니다. 여기서는 모든 후보를 하나씩 직접 볼 수 있습니다. 후보를 누르면 그 장면을 영상으로 보여 주고, 패드에 AI 가 추정한 팀·동작을 미리 골라 둡니다. 선수 번호와 평가만 누르면(또는 코드 입력) 그 장면 시각으로 기록되고 다음 후보로 넘어갑니다. 한 번 고른 선수는 그 트랙에 연결되어 다음부터 자동으로 골라집니다.</div></details>
         <div class="cands" id="aiCands"></div>
         <details style="margin-top:8px"><summary class="muted" style="cursor:pointer">트랙 ↔ 선수 연결 (AI 의 트랙 번호 T 를 실제 선수에 연결)</summary><div class="aimap" id="aiMap"></div></details>
+        </div>
       </div>
       <div class="pmain">
     <div class="vid" style="margin-top:0"><div id="yt"></div><div class="empty" id="vEmpty">위 「📹 경기 영상」에 유튜브 주소를 넣고 불러오면 여기서 재생됩니다.<br>영상을 보면서 아래 「동작 기록」에 코드나 패드로 기록하세요</div></div>
@@ -508,7 +538,11 @@ const FINE = matchMedia('(pointer: fine)').matches;
    보드 좌표: x 0~100, y 0~200 (0~100 상대 코트, 100 = 네트, 100~200 우리 코트)
    pos[0~8] = 우리 팀(home) 선수, pos[9~17] = 상대 팀(away) 선수
    랠리 = { t: 영상 시각, pos: 18명 위치, acts: 동작들, win: 득점 팀(0 우리 / 1 상대), why, by: 득점 선수 }
-   동작 = { side, p: 명단 자리(0~8), sk: S·R·E·A·B·D·F, ev: # + ! - / =, t: 영상 시각, from?/to?: 보드 좌표 } */
+   동작 = { side, p: 명단 자리(0~8), sk: S·R·E·A·B·D·F, ev: # + ! - / =, t: 영상 시각, from?/to?: 보드 좌표,
+           ai?: 1 = AI 가 자동으로 기록, 2 = 사람이 선수·평가를 확인, 3 = 사람이 선수만 확인(평가는 AI 추정) }
+   loose = AI 가 기록했지만 득점 플래그가 없어 아직 랠리에 들어가지 못한 동작 (플래그를 찍으면 그 랠리로 옮겨 감)
+   doubt = 기록하기에 분명하지 않은 AI 후보 { t, side, sk, p(짐작)|null, alt, from, why } — 통계에는 넣지 않음
+   skip = 사람이 「기록 안 함」으로 지운 후보의 시각 (자동 기록을 다시 해도 되살리지 않음) */
 const GRID = [[20,15],[50,15],[80,15],[20,48],[50,48],[80,48],[20,80],[50,80],[80,80]];
 const DEFAULT_POS = [...GRID.map(([x, y]) => [x, 100 + y]), ...GRID.map(([x, y]) => [100 - x, 100 - y])];   // 처음 배치(3×3)
 // 기본 위치: 사용자가 「지금 배치를 기본 위치로」 저장한 배치(이 기기 브라우저). 없으면 처음 배치
@@ -527,14 +561,17 @@ const NEXT_SK = { S: 'R', R: 'E', E: 'A', A: 'D', B: 'D', D: 'E', F: 'E' };   //
 const SWAP = { S: 1, A: 1 };                                                    // 패드: 이 동작 뒤에는 상대 팀 차례
 const team = name => ({ name, players: Array.from({ length: 9 }, (_, i) => ({ no: String(i + 1), name: '' })) });
 const newId = () => 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-const blank = () => ({ v: 2, id: newId(), home: team(''), away: team(''), video: '', setPoints: 21, rallies: [] });
+const blank = () => ({ v: 2, id: newId(), home: team(''), away: team(''), video: '', setPoints: 21, rallies: [], loose: [], doubt: [], skip: [] });
 const R2EV = { kill: '#', err: '=', blk: '/', cont: '-' };
+const okAct = a => !!a && (a.side === 0 || a.side === 1) && Number.isInteger(a.p) && a.p >= 0 && a.p <= 8 && !!SKN[a.sk] && Number.isFinite(a.t);
 function upgrade(m) {            // 예전 형식(공격 화살표 atks)을 동작(acts) 형식으로
   if (!m || typeof m !== 'object' || !Array.isArray(m.rallies)) return blank();
   const fixTeam = t => t && Array.isArray(t.players) && t.players.length === 9 ? t : team(t && t.name || '');
   return { v: 2, id: typeof m.id === 'string' && /^[\w:-]{1,60}$/.test(m.id) ? m.id : newId(), home: fixTeam(m.home), away: fixTeam(m.away), video: m.video || '', setPoints: [15, 21, 25].includes(m.setPoints) ? m.setPoints : 21,
-    rallies: m.rallies.map(r => ({ t: r.t ?? null, pt: r.pt ?? null, pos: r.pos, win: r.win, why: r.why || 'atk', by: r.by ?? null,
-      acts: Array.isArray(r.acts) ? r.acts : (r.atks || []).map(a => ({ side: a.side, p: a.p, sk: 'A', ev: R2EV[a.r] || '-', t: r.t ?? null, from: a.from, to: a.to })) })) };
+    rallies: m.rallies.map(r => ({ t: r.t ?? null, pt: r.pt ?? null, pos: r.pos, win: r.win, why: r.why || 'atk', by: r.by ?? null, ...(r.auto ? { auto: 1 } : {}),
+      acts: Array.isArray(r.acts) ? r.acts : (r.atks || []).map(a => ({ side: a.side, p: a.p, sk: 'A', ev: R2EV[a.r] || '-', t: r.t ?? null, from: a.from, to: a.to })) })),
+    loose: (Array.isArray(m.loose) ? m.loose : []).filter(okAct), doubt: (Array.isArray(m.doubt) ? m.doubt : []).filter(d => okAct({ ...d, p: d && d.p == null ? 0 : d.p }) && Array.isArray(d.why)),
+    skip: (Array.isArray(m.skip) ? m.skip : []).filter(Number.isFinite) };
 }
 
 const opt = Object.assign({ lead: 2, pre: 3, post: 5, rate: 1 }, lsGet(OPT_KEY, {}));
@@ -631,7 +668,7 @@ function describe(r) {
   const a = { side: r.side, sk: r.sk, ev: r.ev }, w = pointOf(a);
   return `${tName(r.side)} ${pLabel(r.side, r.p)} ${SKN[r.sk]} ${r.ev} ${evName(r.sk, r.ev)}` + (r.z ? ` · 구역 ${r.z.split('').join('→')}` : '') + (w != null ? ` → ${tName(w)} 득점` : '');
 }
-const vNowT = () => { const n = vNow(); return n == null ? null : Math.max(0, Math.round((n - opt.lead) * 10) / 10); };
+const vNowT = () => { const n = vScene(); return n == null ? null : Math.max(0, Math.round((n - opt.lead) * 10) / 10); };
 function makeAct(r) {
   const i = r.side * 9 + r.p, a = { side: r.side, p: r.p, sk: r.sk, ev: r.ev, t: vNowT() };
   const zs = r.z ? r.z.split('').map(Number) : [];
@@ -643,16 +680,17 @@ function makeAct(r) {
     }
   } else if (zs.length) a.from = zoneC(r.side, zs[0]);
   const ev = aiEvent();              // AI 후보를 검토 중이면 그 장면의 시각·선수 위치로 기록
-  if (ev) { a.t = ev.t; if (aiSideIdx(ev.side) === r.side && !a.from) a.from = aiBoardPt(ev.x, ev.y); }
+  if (ev) { a.t = ev.t; a.ai = 2; if (aiSideIdx(ev.side) === r.side && !a.from) a.from = aiBoardPt(ev.x, ev.y); }
   return a;
 }
 
 /* ---------- 기록 (되돌리기용으로 입력마다 직전 상태를 보관) ---------- */
-function pushUndo() { undo.push({ n: M.rallies.length, last: M.rallies.length ? clone(M.rallies[M.rallies.length - 1]) : null, draft: clone(draft) }); if (undo.length > 80) undo.shift(); }
+function pushUndo() { undo.push({ n: M.rallies.length, last: M.rallies.length ? clone(M.rallies[M.rallies.length - 1]) : null, draft: clone(draft), loose: clone(M.loose), doubt: clone(M.doubt) }); if (undo.length > 80) undo.shift(); }
 function doUndo() {
   const s = undo.pop();
   if (!s) { toast('되돌릴 입력이 없습니다'); return; }
   M.rallies.length = Math.max(0, s.n - 1); if (s.last) M.rallies.push(s.last);
+  M.loose = s.loose; M.doubt = s.doubt;
   draft = s.draft; pend = null; sel = null; changed(); toast('마지막 입력을 되돌렸습니다');
 }
 function setPend(a) {
@@ -688,7 +726,7 @@ function commitRally(win, why, by) {
   const first = draft.acts.find(a => a.t != null);
   let t = draft.t;
   if (t == null && first) t = Math.max(0, Math.round(first.t - 3));
-  if (t == null) { const n = vNow(); if (n != null) t = Math.max(0, Math.round(n - 8)); }
+  if (t == null) { const n = vScene(); if (n != null) t = Math.max(0, Math.round(n - 8)); }
   let pt = draft.pt;                           // 득점 순간: 플래그 시각 → 득점 동작 시각 → 지금 영상 시각
   if (pt == null) { const k = [...draft.acts].reverse().find(a => a.t != null && pointOf(a) === win); if (k) pt = k.t; }
   if (pt == null && draft.edit == null) pt = vNowT();   // 예전 랠리를 고칠 때는 지금 재생 위치로 짐작하지 않음
@@ -696,7 +734,7 @@ function commitRally(win, why, by) {
   const r = { t, pt: pt ?? null, pos: clone(draft.pos), acts: draft.acts, win, why, by };   // acts 는 그대로 옮긴다(방향 입력 대기 중인 동작을 이어서 고칠 수 있게)
   if (draft.edit != null) { M.rallies[draft.edit] = r; draft = newDraft(); toast('랠리를 수정했습니다'); }
   else {
-    M.rallies.push(r); draft = newDraft(r.pos);
+    M.rallies.push(r); absorbLoose(r); draft = newDraft(r.pos);
     Object.assign(pad, { side: win, p: null, sk: 'S' });
     toast(`${tName(win)} 득점 · ${WHY[why]}${by != null ? ' ' + pLabel(win, by) : ''}`);
   }
@@ -724,7 +762,7 @@ function flagPoint(win) {                     // 🚩 지금 장면에 득점 �
 }
 function nextTodo() {                         // 선수 기록을 안 한 플래그 랠리 (지금 편집 중인 것 다음부터)
   const from = draft.edit != null ? draft.edit + 1 : 0, n = M.rallies.length;
-  for (let k = 0; k < n; k++) { const i = (from + k) % n, r = M.rallies[i]; if (r.why === 'flag' && !r.acts.length) return i; }
+  for (let k = 0; k < n; k++) { const i = (from + k) % n, r = M.rallies[i]; if (r.why === 'flag') return i; }
   return -1;
 }
 function padAfter(a) { pad.side = SWAP[a.sk] ? 1 - a.side : a.side; pad.p = null; pad.sk = NEXT_SK[a.sk] || null; }
@@ -984,6 +1022,8 @@ function ytSyncCtl() {                       // 잘라 냄 ↔ 원본이 바뀌�
   if (!$('yt')) { const d = document.createElement('div'); d.id = 'yt'; document.querySelector('.vid').prepend(d); }
   makePlayer(id, Math.floor(t || 0), want);
 }
+let barAt = null;                             // 멈춘 채 막대를 옮기면 유튜브가 예전 시각을 계속 알려 주므로 옮긴 위치를 기억
+const vScene = () => { const n = vNow(); return barAt && n != null && n === barAt.was ? barAt.t : n; };
 let tDrag = false, tWant = null;              // tWant: 막대로 옮긴 위치 (멈춘 동안 유튜브가 바로 반영하지 않아 잠시 그 값을 보여 줌)
 function tBarTick() {                         // 재생 막대: 현재 위치 · 재생 버튼
   const r = viewRange(); if (!r) return;
@@ -1016,7 +1056,7 @@ $('tSeek').oninput = () => {
 $('tSeek').onchange = () => {
   const r = viewRange(); tDrag = false; if (!r || !ytOk()) return;
   const t = r.lo + $('tSeek').value / 1000 * (r.end - r.lo);
-  tWant = { t, at: Date.now() };
+  tWant = { t, at: Date.now() }; barAt = { t, was: vNow() };
   try { yt.seekTo(t, true); } catch (e) {}
   tBarTick();
 };
@@ -1052,6 +1092,7 @@ function compute(W) {
     if (srv != null) { T[srv].srv++; T[1 - srv].rcv++; if (r.win === srv) T[srv].srvWon++; else T[1 - srv].rcvWon++; }
     prev = r.win;
   });
+  for (const a of M.loose) { inc(P[a.side][a.p].c, a.sk, a.ev); inc(T[a.side].c, a.sk, a.ev); }
   return { P, T };
 }
 const cnt = (c, sk, evs) => { const o = c[sk]; if (!o) return 0; return evs ? [...evs].reduce((s, e) => s + (o[e] || 0), 0) : o.n; };
@@ -1091,8 +1132,8 @@ $('stats').addEventListener('click', e => {
 /* ---------- 장면 모아 보기 (필터 → 클립 연속 재생 · 보드 표시) ---------- */
 function buildFilter(s, p, k, e) {
   const W = walk(), items = [];
-  M.rallies.forEach((r, ri) => {
-    if (!W.info[ri]) return;
+  [...M.rallies, { acts: M.loose }].forEach((r, ri) => {
+    if (ri < M.rallies.length && !W.info[ri]) return;
     for (const a of r.acts) {
       if (a.side !== s || (p !== '' && a.p !== +p)) continue;
       if (k === 'P' ? !(a.ev === '#' && 'SAB'.includes(a.sk)) : a.sk !== k || (e && !e.includes(a.ev))) continue;
@@ -1132,7 +1173,7 @@ function renderClips() {
   $('clipCount').textContent = `${flt.items.length}개` + (pl.length < flt.items.length ? ` (영상 시각 있는 것 ${pl.length}개)` : '');
   $('clipList').innerHTML = flt.items.map((x, i) => {
     const inf = W.info[x.ri], t = tOf(x), on = clip && clip.list[clip.i] === x;
-    return `<button data-i="${i}" class="${on ? 'on' : ''}"${t == null ? ' disabled' : ''}>#${x.ri + 1} · ${inf ? inf.set + '세트 ' + inf.score[0] + ':' + inf.score[1] : ''} · <span class="mono">${esc(codeOf(x.a))}</span> ${esc(evName(x.a.sk, x.a.ev))} · ${t != null ? fmtT(t) : '시각 없음'}</button>`;
+    return `<button data-i="${i}" class="${on ? 'on' : ''}"${t == null ? ' disabled' : ''}>${x.ri < M.rallies.length ? '#' + (x.ri + 1) : '🤖 득점 미정'} · ${inf ? inf.set + '세트 ' + inf.score[0] + ':' + inf.score[1] : ''} · <span class="mono">${esc(codeOf(x.a))}</span> ${esc(evName(x.a.sk, x.a.ev))} · ${t != null ? fmtT(t) : '시각 없음'}</button>`;
   }).join('') || '<span class="muted">해당 기록이 없습니다</span>';
   $('bPlayAll').textContent = clip ? `⏹ 정지 (${clip.i + 1}/${clip.list.length})` : `▶ 연속 재생 (${pl.length})`;
   $('bOverlay').classList.toggle('on', overlay);
@@ -1194,12 +1235,13 @@ $('acts').addEventListener('click', e => {
   if (b.dataset.seek != null) { seek(+b.dataset.seek - opt.pre, true); return; }
   pushUndo();
   if (b.dataset.del != null) { draft.acts.splice(+b.dataset.del, 1); render(); return; }
-  const a = draft.acts[+b.dataset.k]; a.ev = b.dataset.ev;
+  const a = draft.acts[+b.dataset.k]; a.ev = b.dataset.ev; if (a.ai) a.ai = 2;
   if (pointOf(a) != null) { draft.why = whyOf(a); draft.by = a.ev === '#' ? a.side + ':' + a.p : ''; }
   render();
 });
 $('whys').addEventListener('click', e => { const b = e.target.closest('[data-why]'); if (!b) return; draft.why = b.dataset.why; if (draft.why === 'err') draft.by = ''; render(); });
 $('rBody').addEventListener('click', e => {
+  if (e.target.closest('#bLooseDel')) { if (confirm(`득점이 정해지지 않은 AI 동작 ${M.loose.length}개를 지울까요?`)) { pushUndo(); M.loose = []; changed(); } return; }
   const pt = e.target.closest('[data-pt]'); if (pt) { seek(+pt.dataset.pt - opt.pre, true); return; }   // 득점 순간만 보기
   const tr = e.target.closest('tr[data-i]'); if (tr) openRally(+tr.dataset.i);
 });
@@ -1257,11 +1299,11 @@ function render() {
   $('editInfo').innerHTML = draft.edit == null ? '' : `<b style="color:var(--accent)">#${draft.edit + 1} 랠리 편집 중</b>` + (draft.pt != null ? ` · 🚩 득점 순간 <span class="tlink" data-seek="${draft.pt}">${fmtT(draft.pt)}</span>` : '') +
     ' — 영상을 보며 선수 동작을 코드·패드로 넣고, 득점한 팀의 「득점 (수정 저장)」을 누르세요';
   // 득점 플래그 줄
-  const todo = M.rallies.filter(r => r.why === 'flag' && !r.acts.length).length, nFlag = M.rallies.filter(r => r.pt != null).length;
+  const todo = M.rallies.filter(r => r.why === 'flag').length, nFlag = M.rallies.filter(r => r.pt != null).length;
   $('flagRow').classList.toggle('hide', !ytId(M.video));
   $('fHome').textContent = `🚩 ${tName(0)} 득점`; $('fAway').textContent = `🚩 ${tName(1)} 득점`;
   $('fHome').disabled = $('fAway').disabled = draft.edit != null || W.over;
-  $('flagInfo').textContent = (nFlag ? `득점 순간 ${nFlag}개` : 'Alt+1 · Alt+2 로도 찍힙니다') + (todo ? ` · 선수 기록 전 ${todo}개` : '');
+  $('flagInfo').textContent = (nFlag ? `득점 순간 ${nFlag}개` : 'Alt+1 · Alt+2 로도 찍힙니다') + (todo ? ` · 득점 선수 미정 ${todo}개` : '');
   $('fNext').classList.toggle('hide', !todo);
   $('baseState').textContent = BASE_POS === DEFAULT_POS ? '기본 위치: 처음 배치(3×3)' : '기본 위치: 내가 저장한 배치';
   $('bClearBase').disabled = BASE_POS === DEFAULT_POS;
@@ -1278,9 +1320,10 @@ function render() {
     const inf = W.info[i], who = r.by != null ? ' ' + esc(pLabel(r.win, r.by)) : '';
     return `<tr class="click${draft.edit === i ? ' sel' : ''}" data-i="${i}"><td>${i + 1}</td><td>${inf ? inf.set : '-'}</td><td>${inf ? inf.score[0] + ':' + inf.score[1] : '경기 후'}</td>` +
       `<td class="l"><span class="${r.win ? 'dotA' : 'dotH'}"></span>${esc(tName(r.win))}${who}</td><td class="l">${WHY[r.why] || ''}</td>` +
-      `<td class="l"><div class="codes mono">${r.acts.length ? esc(r.acts.map(codeOf).join(' ')) : r.why === 'flag' ? '<span class="rtodo">🚩 선수 기록 전</span>' : ''}</div></td>` +
+      `<td class="l"><div class="codes mono">${r.acts.some(a => a.ai === 1) ? '<span title="AI 가 자동으로 기록한 동작이 있습니다">🤖</span> ' : ''}${esc(r.acts.map(codeOf).join(' '))}${r.why === 'flag' ? ` <span class="rtodo">${r.acts.length ? '❓ 득점 선수 확인' : '🚩 선수 기록 전'}</span>` : ''}</div></td>` +
       `<td>${r.pt != null ? `<span class="tlink" data-pt="${r.pt}" title="득점 장면 재생">${fmtT(r.pt)}</span>` : ''}</td><td>${r.t != null ? `<span class="tlink">${fmtT(r.t)}</span>` : ''}</td></tr>`;
   }).join('') || '<tr><td colspan="8" class="muted" style="padding:14px;white-space:normal">아직 기록이 없습니다. 영상을 보다가 득점이 나면 「🚩 득점」 플래그를 찍거나, 코드(예: 7S+)·패드로 동작을 넣으면 득점 동작에서 랠리가 자동으로 기록됩니다.</td></tr>';
+  if (M.loose.length) $('rBody').insertAdjacentHTML('beforeend', `<tr class="rloose"><td>🤖</td><td colspan="4" class="l" style="white-space:normal">득점 미정 · 동작 ${M.loose.length}개 (선수 기록에는 포함 · 🚩 득점 플래그를 찍으면 그 랠리로 들어갑니다)</td><td class="l"><div class="codes mono">${esc(M.loose.map(codeOf).join(' '))}</div></td><td></td><td><button class="btn sm" id="bLooseDel">지우기</button></td></tr>`);
   const lst = $('rBody').closest('.list'); if (draft.edit == null) lst.scrollTop = lst.scrollHeight;
   renderStats(W);
   renderClips();
@@ -1314,11 +1357,12 @@ function buildCsv() {
       rows.push([...base, k + 1, fmtT(a.t), tName(a.side), q.no, q.name, SKN[a.sk], a.ev, evName(a.sk, a.ev), codeOf(a), zs(a.from), zs(a.to)]);
     });
   });
+  M.loose.forEach((a, k) => { const q = (a.side ? M.away : M.home).players[a.p]; rows.push(['득점 미정', '', '', '', '', '', '', '', k + 1, fmtT(a.t), tName(a.side), q.no, q.name, SKN[a.sk], a.ev, evName(a.sk, a.ev), codeOf(a), zs(a.from), zs(a.to)]); });
   const cell = v => { let s = String(v ?? ''); if (/^[=+\-@]/.test(s)) s = ' ' + s; return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   return '﻿' + rows.map(r => r.map(cell).join(',')).join('\r\n');
 }
 $('bCsv').onclick = () => {
-  if (!M.rallies.length) { toast('내보낼 기록이 없습니다'); return; }
+  if (!M.rallies.length && !M.loose.length) { toast('내보낼 기록이 없습니다'); return; }
   download(fileSafe(matchName()) + '.csv', buildCsv(), 'text/csv;charset=utf-8');
 };
 
@@ -1381,7 +1425,7 @@ const localList = () => { const l = lsGet(LIST_KEY, []); return Array.isArray(l)
 const matchName = () => $('mName').value.trim().replace(/\s+/g, ' ') || autoName();
 let localSavedAt = 0;
 function stashCurrent() {                    // 지금 경기를 이 기기 목록에 보관 (빈 경기는 건너뜀)
-  if (!M.rallies.length && !$('mName').value.trim()) return true;
+  if (!M.rallies.length && !M.loose.length && !M.doubt.length && !$('mName').value.trim()) return true;
   const name = matchName(), now = Date.now();
   try { localStorage.setItem(MKEY(M.id), JSON.stringify({ name, M, base: BASE_POS === DEFAULT_POS ? null : BASE_POS, savedAt: now })); }
   catch (e) { toast('브라우저 저장 공간이 가득 찼습니다 · 안 쓰는 경기를 목록에서 지우거나 「파일로 저장」하세요'); return false; }
@@ -1510,7 +1554,7 @@ const AI_KEY = 'vollyball-mania.analysis.ai';
 const AI_SELF = location.protocol === 'http:' && /^(127\.0\.0\.1|localhost)$/.test(location.hostname) && location.pathname.startsWith('/app/');
 const AI_DEFAULT = AI_SELF ? location.origin : 'http://127.0.0.1:8765';
 const ai = Object.assign({ url: AI_DEFAULT, open: AI_SELF, vid: null, corners: [], frameT: 0, near: 'home', court: '9', fps: 10, model: 's',
-  start: '', end: '', tiles: false, autoPos: true, job: null, done: {}, map: {} }, lsGet(AI_KEY, {}));
+  start: '', end: '', tiles: false, autoPos: true, job: null, done: {}, map: {}, tags: [], tgT: 0, th: 0.8, auto: null }, lsGet(AI_KEY, {}));
 let aiShowFrame = false;                 // 모서리를 다 찍은 뒤에도 화면을 펼쳐 둘지
 let aiInfo = null, aiVideo = null, aiJob = null, aiRes = null, aiCur = null, aiImgUrl = null, aiSpan = null, aiPollT = 0, aiVidT = 0, aiCandKey = '';
 const aiSave = () => lsSet(AI_KEY, ai);
@@ -1553,7 +1597,7 @@ async function aiFetch() {
   let r; try { r = await aiApi('POST', '/videos', { url: M.video }); } catch (e) { r = { ok: false, body: {} }; }
   if (!r.ok) { toast(r.body.error || '영상 받기를 시작하지 못했습니다'); return; }
   aiVideo = r.body;
-  if (ai.vid !== aiVideo.id) { ai.vid = aiVideo.id; ai.corners = []; ai.job = null; aiRes = null; aiCur = null; if (aiImgUrl) { URL.revokeObjectURL(aiImgUrl); aiImgUrl = null; } }
+  if (ai.vid !== aiVideo.id) { ai.vid = aiVideo.id; ai.corners = []; ai.tags = []; tgPpl = null; tgSel = null; ai.job = null; aiRes = null; aiCur = null; if (aiImgUrl) { URL.revokeObjectURL(aiImgUrl); aiImgUrl = null; } }
   aiSave(); renderAI();
   if (aiVideo.status === 'ready') aiGetFrame(vNow() || 0); else aiWaitVideo();
 }
@@ -1680,7 +1724,9 @@ async function aiRun() {
   if (ai.corners.length !== 4) { toast('코트 모서리 4개를 찍어 주세요'); return; }
   const sp = aiSpanOf();
   if (sp.err) { toast(sp.err); $(sp.field).focus(); return; }
-  const body = { video: ai.vid, corners: ai.corners, court: ai.court, fps: +ai.fps, model: ai.model, tiles: !!ai.tiles, start: sp.start, end: sp.end };
+  const body = { video: ai.vid, corners: ai.corners, court: ai.court, fps: +ai.fps, model: ai.model, tiles: !!ai.tiles, start: sp.start, end: sp.end,
+    tags: ai.tags.map(g => ({ t: g.t, box: g.box, side: g.side, p: g.p, name: pLabel(aiSideIdx(g.side), g.p) })) };
+  if (!ai.tags.length && !confirm('아직 선수 번호를 매기지 않았습니다.\n이대로 분석하면 동작은 찾지만 누구인지 몰라 모두 「확인 필요」로 남습니다. 계속할까요?')) return;
   let r; try { r = await aiApi('POST', '/jobs', body); } catch (e) { r = { ok: false, body: {} }; }
   if (!r.ok) { toast(r.body.error || '분석을 시작하지 못했습니다'); return; }
   aiJob = r.body; ai.job = aiJob.id; ai.done = {}; aiRes = null; aiCur = null; aiSave(); renderAI(); aiWatch();
@@ -1693,7 +1739,9 @@ function aiWatch() {
     if (r && r.status === 404) { ai.job = null; aiJob = null; aiSave(); renderAI(); return; }
     if (r && r.ok) {
       const j = r.body;
-      if (j.status === 'done' && j.result) { aiRes = j.result; delete j.result; aiJob = j; aiCandKey = ''; renderAI(); render(); toast('AI 분석이 끝났습니다 · 후보를 검토하세요'); return; }
+      if (j.status === 'done' && j.result) { aiRes = j.result; delete j.result; aiJob = j; aiCandKey = '';
+        if (ai.auto !== ai.job && draft.edit == null && !draft.acts.length && aiSameVideo()) aiRecord(); else { render(); toast('AI 분석 결과를 불러왔습니다'); }
+        return; }
       aiJob = j; renderAI();
       if (j.status === 'error' || j.status === 'cancelled') return;
     }
@@ -1727,7 +1775,7 @@ function aiFocus(i) {
   if (!aiRes || i == null || i < 0 || i >= aiRes.events.length) { aiCur = null; render(); return; }
   aiCur = i;
   const ev = aiRes.events[i], s = aiSideIdx(ev.side), m = ai.map[ev.track];
-  Object.assign(pad, { side: s, sk: ev.sk, p: m && m.s === s ? m.p : null });
+  Object.assign(pad, { side: s, sk: ev.sk, p: m && m.s === s ? m.p : ev.who && ev.who.p != null && ev.who.conf >= +ai.th ? ev.who.p : null });
   if (ai.autoPos && draft.edit == null) aiApplyPositions(ev);
   msg = null; pend = null; sel = null;
   aiPlay(ev.t - opt.pre, ev.t + Math.min(opt.post, 3));
@@ -1745,7 +1793,217 @@ function aiAfter(a) {                        // 후보를 기록으로 확정 �
   if (aiSideIdx(ev.side) === a.side) ai.map[ev.track] = { s: a.side, p: a.p };
   ai.done[aiCur] = 1; aiSave(); aiNext();
 }
+/* ---------- 선수 번호 매기기: 화면 한 장에서 사람을 찾아 명단과 연결 (AI 가 옷차림·자리의 기준으로 씀) ---------- */
+let tgPpl = null, tgSel = null, tgUrl = null, tgBusy = false;
+const tgOf = q => ai.tags.find(g => g.t === ai.tgT && g.side === q.side && g.box.every((v, i) => Math.abs(v - q.box[i]) < 3));
+async function tgLoad(t, fresh) {
+  if (tgBusy) return;
+  if (!aiVideo || aiVideo.status !== 'ready') { toast('먼저 1번에서 영상을 받으세요'); return; }
+  if (ai.corners.length !== 4) { toast('먼저 2번에서 코트 모서리 4개를 찍어 주세요'); return; }
+  t = Math.round(Math.max(t || 0, aiVideo.offset || 0) * 100) / 100;
+  tgBusy = true; $('tgFind').disabled = true; $('tgFind').textContent = '찾는 중…';
+  try {
+    const [r, im] = await Promise.all([aiApi('POST', `/videos/${encodeURIComponent(ai.vid)}/people`, { t, corners: ai.corners, court: ai.court }),
+      fetch(`${aiBase()}/videos/${encodeURIComponent(ai.vid)}/frame?t=${t.toFixed(2)}&w=1600`, { cache: 'no-store' })]);
+    if (!r.ok) { toast(r.status === 404 ? 'PC 서버가 예전 버전입니다 · run_server.bat 를 껐다가 다시 켜세요' : r.body.error || '선수를 찾지 못했습니다'); return; }
+    if (!im.ok) throw new Error();
+    if (tgUrl) URL.revokeObjectURL(tgUrl);
+    tgUrl = URL.createObjectURL(await im.blob()); $('tgImg').src = tgUrl;
+    tgPpl = r.body.people; tgSel = null; ai.tgT = t;
+    if (fresh) tgAuto();
+    aiSave();
+    if (!tgPpl.length) toast('코트 안에서 사람을 찾지 못했습니다 · 모서리 위치를 확인하세요');
+  } catch (e) { toast('서버에서 화면을 가져오지 못했습니다'); }
+  finally { tgBusy = false; $('tgFind').disabled = false; $('tgFind').textContent = '👥 지금 장면에서 선수 찾기'; renderAI(); }
+}
+function tgAuto() {                          // 처음 매길 때: 보드의 기본 자리와 가까운 순서로 번호를 자동으로. 이미 매긴 팀은 건드리지 않음
+  for (const side of ['near', 'far']) {
+    if (ai.tags.some(g => g.side === side)) continue;
+    const s = aiSideIdx(side), pairs = [];
+    const ppl = tgPpl.filter(q => q.side === side && !q.hidden);
+    for (const q of ppl) { const b = aiBoardPt(q.x, q.y); for (let p = 0; p < 9; p++) pairs.push([Math.hypot(b[0] - BASE_POS[s * 9 + p][0], b[1] - BASE_POS[s * 9 + p][1]), q, p]); }
+    pairs.sort((x, y) => x[0] - y[0]);
+    const usedQ = new Set(), usedP = new Set();
+    for (const [, q, p] of pairs) if (!usedQ.has(q) && !usedP.has(p)) { usedQ.add(q); usedP.add(p); ai.tags.push({ t: ai.tgT, side, p, box: q.box }); }
+  }
+}
+function tgSet(i, p) {                       // p: 명단 자리, null 이면 번호 빼기. 같은 화면에서 한 번호는 한 사람만
+  const q = tgPpl[i];
+  ai.tags = ai.tags.filter(g => g !== tgOf(q) && !(p != null && g.t === ai.tgT && g.side === q.side && g.p === p));
+  if (p != null) ai.tags.push({ t: ai.tgT, side: q.side, p, box: q.box });
+  tgSel = null; aiSave(); renderAI();
+}
+function renderTags() {
+  const n = [0, 1].map(s => new Set(ai.tags.filter(g => aiSideIdx(g.side) === s).map(g => g.p)).size), ts = [...new Set(ai.tags.map(g => g.t))].sort((a, b) => a - b);
+  $('tgState').textContent = ai.tags.length ? `✓ ${tName(0)} ${n[0]}명 · ${tName(1)} ${n[1]}명 · 장면 ${ts.length}개` : '아직 안 매김';
+  $('tgClear').classList.toggle('hide', !ai.tags.length);
+  const open = !!(tgPpl && tgUrl && aiVideo);
+  $('tgView').classList.toggle('hide', !open && !ts.length);
+  $('tgView').textContent = open ? '화면 접기' : '🖼 매긴 번호 보기';
+  $('tgBox').classList.toggle('hide', !open); $('tgPick').classList.toggle('hide', !open);
+  if (!open) return;
+  const k = aiVideo.width / 100, S = $('tgSvg');
+  S.setAttribute('viewBox', `0 0 ${aiVideo.width} ${aiVideo.height}`);
+  S.innerHTML = tgPpl.map((q, i) => {
+    const g = tgOf(q), s = aiSideIdx(q.side), [x1, y1, x2, y2] = q.box, col = i === tgSel ? '#ffb020' : s ? '#ff6b6b' : '#4db5ff', lab = g ? pNo(s, g.p) : '?';
+    const w = k * (1.3 + lab.length * 1.1);
+    return `<rect data-i="${i}" x="${x1}" y="${y1}" width="${x2 - x1}" height="${y2 - y1}" fill="${i === tgSel ? 'rgba(255,176,32,.25)' : 'rgba(0,0,0,0)'}" stroke="${col}" stroke-width="${k / 6}"${g ? '' : ` stroke-dasharray="${k / 2} ${k / 2}"`}/>` +
+      `<g pointer-events="none"><rect x="${x1}" y="${y1 - k * 2.2}" width="${w}" height="${k * 2.2}" fill="${g ? col : '#5f7f92'}"/><text x="${x1 + w / 2}" y="${y1 - k * .5}" font-size="${k * 1.9}" font-weight="900" fill="#0b1d2a" text-anchor="middle">${esc(lab)}</text></g>`;
+  }).join('');
+  const q = tgSel != null ? tgPpl[tgSel] : null;
+  if (!q) { $('tgPick').innerHTML = `<span class="muted">${fmtT(ai.tgT)} 장면 · 사람을 누르면 번호를 바꿀 수 있습니다. 점선(?)은 번호가 없는 사람입니다${ts.length > 1 ? ` · 매긴 장면: ${ts.map(t => `<span class="tlink" data-tt="${t}">${fmtT(t)}</span>`).join(' · ')}` : ''}</span>`; return; }
+  const s = aiSideIdx(q.side), g = tgOf(q);
+  $('tgPick').innerHTML = `<span class="muted">${esc(tName(s))} 누구인가요?</span>` + (s ? M.away : M.home).players.map((x, p) => `<button class="chip${g && g.p === p ? ' on' : ''}" data-p="${p}">${esc(pLabel(s, p))}</button>`).join('') + '<button class="chip" data-p="">번호 없음</button>';
+}
+$('tgFind').onclick = () => tgLoad(vScene() || ai.frameT || 0, true);
+$('tgView').onclick = () => { if (tgPpl) { tgPpl = null; tgSel = null; renderAI(); } else { const l = ai.tags[ai.tags.length - 1]; if (l) tgLoad(l.t, false); } };
+$('tgClear').onclick = () => { if (!confirm('매긴 선수 번호를 모두 지울까요? (이미 기록된 동작은 그대로)')) return; ai.tags = []; tgPpl = null; tgSel = null; aiSave(); renderAI(); };
+$('tgSvg').addEventListener('click', e => { const r = e.target.closest('rect[data-i]'); tgSel = r ? +r.dataset.i : null; renderTags(); });
+$('tgPick').addEventListener('click', e => {
+  const t = e.target.closest('[data-tt]'); if (t) { tgLoad(+t.dataset.tt, false); return; }
+  const b = e.target.closest('button[data-p]'); if (b && tgSel != null) tgSet(tgSel, b.dataset.p === '' ? null : +b.dataset.p);
+});
+
+/* ---------- 선수별 자동 기록 ----------
+   분명한 후보만 기록에 넣고(ai: 1), 나머지는 이유와 함께 M.doubt(확인 필요)에 둔다.
+   득점 플래그가 있으면 그 랠리에, 없으면 M.loose(득점 미정)에 넣는다. 사람이 넣거나 고친 기록은 건드리지 않는다 */
+const AFTER = 1.5;                            // 플래그 시각 뒤 이만큼까지는 그 랠리의 동작으로 봄 (초)
+const aiSameVideo = () => !!aiRes && (!aiRes.video || !aiRes.video.id || aiRes.video.id === ytId(M.video || ''));
+function rallyAt(t) {                         // 시각 t 가 들어갈 플래그 랠리
+  let best = null, prev = -1e9;
+  for (const r of M.rallies) if (r.pt != null) { if (r.pt + AFTER >= t && (!best || r.pt < best.pt)) best = r; }
+  if (!best) return null;
+  for (const r of M.rallies) if (r.pt != null && r !== best && r.pt < best.pt && r.pt > prev) prev = r.pt;
+  return t > prev + AFTER && t > best.pt - 90 ? best : null;
+}
+const byAI = a => a.ai === 1 || a.ai === 3;     // 평가를 AI 가 추정하는 동작
+const byHand = r => r.acts.some(a => !a.ai);  // 사람이 처음부터 기록한 랠리
+function gradeActs(acts) {                    // 이어진 흐름으로 평가 추정: 같은 팀이 이어받으면 좋음(+), 모르면 보통(!)
+  acts.forEach((a, i) => { if (!byAI(a)) return; const n = acts[i + 1]; a.ev = 'RDE'.includes(a.sk) && n && n.side === a.side && n.t - a.t < 4 ? '+' : '!'; });
+}
+function gradeRally(r) {                      // 득점 팀을 알면 마지막 동작의 결과와 득점 선수까지
+  r.acts.sort((a, b) => (a.t ?? 0) - (b.t ?? 0));
+  if (r.auto) { r.why = 'flag'; r.by = null; delete r.auto; }
+  gradeActs(r.acts);
+  if (r.why !== 'flag' || !r.acts.length || r.pt == null) return;
+  const L = r.acts[r.acts.length - 1], P = r.acts[r.acts.length - 2];
+  if (!byAI(L) || r.pt - L.t > 4 || M.doubt.some(d => d.t > L.t && rallyAt(d.t) === r)) return;   // 마지막 동작이 분명하지 않으면 사람이 정하게 둠
+  const set = (why, by) => { r.why = why; r.by = by; r.auto = 1; };
+  if (L.side === r.win) {
+    if (!'SAB'.includes(L.sk)) return;
+    L.ev = '#'; set(whyOf(L), L.p);
+    if (L.sk === 'B' && P && byAI(P) && P.sk === 'A' && P.side !== L.side) P.ev = '/';
+  } else {
+    L.ev = '=';
+    const hit = P && byAI(P) && P.side === r.win && ((L.sk === 'R' && P.sk === 'S') || ('DB'.includes(L.sk) && P.sk === 'A')) ? P : null;
+    if (hit) { hit.ev = '#'; set(whyOf(hit), hit.p); } else set('err', null);
+  }
+}
+function absorbLoose(r) {                     // 새 플래그 랠리에 그 시간대의 「득점 미정」 동작을 옮김
+  if (r.pt == null || !M.loose.length) return;
+  const mine = M.loose.filter(a => rallyAt(a.t) === r); if (!mine.length) return;
+  M.loose = M.loose.filter(a => !mine.includes(a));
+  if (byHand(r)) return;                      // 사람이 이미 기록한 랠리면 겹치지 않게 AI 것은 버림
+  r.acts.push(...mine); gradeRally(r);
+}
+function putAct(a) {                          // 동작 하나를 맞는 랠리(없으면 득점 미정)에. 사람이 기록한 랠리면 false
+  const r = rallyAt(a.t);
+  if (!r) { M.loose.push(a); M.loose.sort((x, y) => x.t - y.t); return true; }
+  if (byHand(r)) return false;
+  r.acts.push(a); return true;
+}
+function aiReasons(e) {
+  const w = [], q = e.who;
+  if (!q || q.p == null) w.push(q ? '번호를 매긴 선수 중에 맞는 사람이 없음' : '이 팀은 매긴 번호가 없음');
+  else if (q.conf < +ai.th) w.push(`선수 구분이 불확실 (${Math.round(q.conf * 100)}%)`);
+  if (e.amb) w.push('다른 선수와 붙어 있음');
+  if (e.gap > 0.4) w.push('공이 손에서 떨어져 있음');
+  if (e.conf < (+ai.th < .8 ? .45 : .55)) w.push('동작 종류가 불확실');
+  return w;
+}
+function aiInPlay(evs) {                      // 랠리로 보이는 터치만 true: 5초 넘게 끊기지 않고 이어져 득점 플래그에 닿거나, 3번 이상 이어진 묶음
+  const ok = new Map(), key = e => rallyAt(e.t);
+  for (let i = 0; i < evs.length;) {
+    let j = i + 1; const r = key(evs[i]);
+    while (j < evs.length && evs[j].t - evs[j - 1].t <= 5 && key(evs[j]) === r) j++;
+    const g = evs.slice(i, j), last = g[g.length - 1].t;
+    const yes = r ? r.pt - last <= 6 : g.length >= 3 && g.some(e => 'SAB'.includes(e.sk));
+    for (const e of g) ok.set(e, yes);
+    i = j;
+  }
+  return ok;
+}
+function aiRecord() {
+  if (!aiRes) return;
+  if (!aiSameVideo()) { toast('지금 경기의 영상과 다른 영상의 분석 결과입니다'); return; }
+  if (draft.edit != null || draft.acts.length) { toast('입력 중인 랠리를 먼저 끝내거나 편집을 취소하세요'); return; }
+  const lo = aiRes.params.start - .5, hi = aiRes.params.end + .5, inS = x => x.t >= lo && x.t <= hi;
+  M.loose = M.loose.filter(a => a.ai !== 1 || !inS(a)); M.doubt = M.doubt.filter(d => !inS(d));   // 지난번 자동 기록은 새로 만듦
+  for (const r of M.rallies) r.acts = r.acts.filter(a => a.ai !== 1 || !inS(a));
+  const checked = [...M.loose, ...M.rallies.flatMap(r => r.acts)].filter(a => a.ai > 1);
+  const evs = [...aiRes.events].sort((a, b) => a.t - b.t), play = aiInPlay(evs);
+  let n = 0, hand = 0;
+  for (const e of evs) {
+    if (checked.some(a => Math.abs(a.t - e.t) < .3) || M.skip.some(t => Math.abs(t - e.t) < .3)) continue;                       // 이미 사람이 확인한 후보
+    const r = rallyAt(e.t); if (r && byHand(r)) { hand++; continue; }
+    const side = aiSideIdx(e.side), from = aiBoardPt(e.x, e.y), why = aiReasons(e), who = e.who || {};
+    if (!play.get(e)) why.unshift('경기 중이 아닐 수 있음 (랠리로 이어지지 않음)');
+    if (why.length) M.doubt.push({ t: e.t, side, sk: e.sk, p: who.p ?? null, alt: who.alt ?? null, from, why });
+    else { putAct({ side, p: who.p, sk: e.sk, ev: '!', t: e.t, from, ai: 1 }); n++; }
+  }
+  M.doubt.sort((a, b) => a.t - b.t);
+  gradeActs(M.loose); for (const r of M.rallies) if (r.auto || r.acts.some(byAI)) gradeRally(r);
+  undo = []; ai.auto = ai.job; aiTab = 'd'; aiSave(); aiCandKey = ''; changed();
+  toast(`선수별 자동 기록 ${n}개 · 확인 필요 ${M.doubt.length}개` + (hand ? ` · 직접 기록한 랠리 ${hand}개 동작은 그대로` : ''));
+}
+let aiTab = 'd', aiDoubtKey = '';
+function doubtSet(i, p) {                     // 확인 필요 → 선수를 정해 기록 (p 가 null 이면 기록 안 함)
+  const d = M.doubt[i]; if (!d) return;
+  if (draft.edit != null) { toast('랠리를 편집 중입니다 · 먼저 저장하거나 취소하세요'); return; }
+  M.doubt.splice(i, 1);
+  if (p != null) {
+    const a = { side: d.side, p, sk: d.sk, ev: '!', t: d.t, from: d.from, ai: 3 };
+    if (!putAct(a)) toast('직접 기록한 랠리의 장면이라 넣지 않았습니다');
+    else { const r = rallyAt(d.t); if (r) gradeRally(r); else gradeActs(M.loose); toast(`${pLabel(d.side, p)} ${SKN[d.sk]} 기록했습니다`); }
+  } else { M.skip.push(d.t); const r = rallyAt(d.t); if (r && r.acts.length && !byHand(r)) gradeRally(r); }
+  undo.length = 0; changed();
+}
+function renderDoubts() {
+  const has = !!aiRes, n = M.doubt.length;
+  $('aiResult').classList.toggle('hide', !has && !n);
+  if (!has) aiTab = 'd';
+  $('aiAutoRow').classList.toggle('hide', !has); $('aiTabA').classList.toggle('hide', !has);
+  $('aiTh').value = String(ai.th);
+  $('aiTabD').textContent = `❓ 확인 필요 ${n}`; $('aiTabA').textContent = `전체 후보 ${has ? aiRes.events.length : 0}`;
+  $('aiTabD').classList.toggle('on', aiTab === 'd'); $('aiTabA').classList.toggle('on', aiTab === 'a');
+  $('aiDoubts').classList.toggle('hide', aiTab !== 'd'); $('aiAllBox').classList.toggle('hide', aiTab !== 'a');
+  const key = JSON.stringify([M.id, M.doubt, M.home, M.away]); if (key === aiDoubtKey) return; aiDoubtKey = key;
+  $('aiDoubts').innerHTML = M.doubt.map((d, i) => {
+    const ps = [d.p, d.alt].filter((p, k, a) => p != null && a.indexOf(p) === k);
+    return `<div class="doubt" data-d="${i}"><button class="go" data-go title="장면 보기">▶ ${fmtT(d.t)} · <span class="${d.side ? 'dotA' : 'dotH'}"></span>${esc(tName(d.side))}</button> <select data-sk aria-label="동작">${Object.keys(SKN).map(k => `<option value="${k}"${k === d.sk ? ' selected' : ''}>${SKN[k]}</option>`).join('')}</select>` +
+      `<div class="dw">❓ ${esc(d.why.join(' · '))}</div><div class="row">` + ps.map((p, k) => `<button class="${k ? '' : 'g1'}" data-p="${p}" title="이 선수로 기록">${esc(pLabel(d.side, p))}${k ? '' : ' ✓'}</button>`).join('') +
+      `<select data-pick aria-label="다른 선수"><option value="">다른 선수…</option>${(d.side ? M.away : M.home).players.map((q, p) => `<option value="${p}">${esc(pLabel(d.side, p))}</option>`).join('')}</select><button data-no title="기록하지 않고 지움">✕ 기록 안 함</button></div></div>`;
+  }).join('') || `<div class="muted" style="padding:8px 2px">${has ? (ai.auto === ai.job ? '확인할 장면이 없습니다' : '「🤖 선수별 자동 기록」을 누르면 분명하지 않은 장면이 여기에 모입니다') : ''}</div>`;
+}
+$('aiAuto').onclick = aiRecord;
+$('aiTh').onchange = () => { ai.th = +$('aiTh').value; aiSave(); if (ai.auto === ai.job) aiRecord(); };
+$('aiTabD').onclick = () => { aiTab = 'd'; renderDoubts(); };
+$('aiTabA').onclick = () => { aiTab = 'a'; renderDoubts(); };
+$('aiDoubts').addEventListener('click', e => {
+  const c = e.target.closest('.doubt'), b = e.target.closest('button'); if (!c || !b) return;
+  const i = +c.dataset.d, d = M.doubt[i]; if (!d) return;
+  if (b.dataset.go != null) { aiPlay(d.t - opt.pre, d.t + Math.min(opt.post, 3)); return; }
+  doubtSet(i, b.dataset.no != null ? null : +b.dataset.p);
+});
+$('aiDoubts').addEventListener('change', e => {
+  const c = e.target.closest('.doubt'); if (!c) return;
+  const i = +c.dataset.d;
+  if (e.target.dataset.sk != null) { M.doubt[i].sk = e.target.value; aiDoubtKey = ''; changed(); }
+  else if (e.target.value !== '') doubtSet(i, +e.target.value);
+});
+
 function renderAI() {
+  renderTags(); renderDoubts();
   if (document.activeElement !== $('aiUrl')) $('aiUrl').value = ai.url;
   $('aiState').innerHTML = aiInfo ? `<span class="sdot on"></span>연결됨 · ${esc(aiInfo.gpu || 'CPU')}${aiInfo.busy ? ' · 분석 중' : ''}` : '<span class="sdot"></span>연결 안 됨';
   $('aiSteps').classList.toggle('hide', !aiInfo);
@@ -1812,7 +2070,6 @@ function renderAI() {
   $('aiJob').textContent = !j ? '' : running ? `${j.message || ''} ${Math.round((j.progress || 0) * 100)}%` + (j.eta != null && j.done ? ` · 남은 시간 약 ${fmtT(j.eta)}` : '')
     : j.status === 'done' ? `✓ ${j.message || '완료'}` : j.status === 'error' ? `실패: ${j.message || ''}` : '취소됨';
   // 4. 결과
-  $('aiResult').classList.toggle('hide', !aiRes);
   const ev = aiEvent();
   $('aiBanner').classList.toggle('hide', !ev);
   if (ev) $('aiBannerText').textContent = `🤖 후보 ${aiCur + 1}/${aiRes.events.length} · ${fmtT(ev.t)} · ${tName(aiSideIdx(ev.side))} 쪽 ${SKN[ev.sk]} 추정 (트랙 T${ev.track}, 확신 ${Math.round(ev.conf * 100)}%) — 번호·평가를 고르세요`;
@@ -1821,11 +2078,11 @@ function renderAI() {
   const nd = Object.keys(ai.done).length;
   $('aiSum').textContent = `· 후보 ${aiRes.events.length}개 (${Object.keys(SKN).filter(k => by[k]).map(k => SKN[k] + ' ' + by[k]).join(' · ')}) · 검토 ${nd}개`;
   $('aiReview').textContent = aiCur != null ? '⏭ 다음 후보' : nd ? '▶ 이어서 검토' : '▶ 후보 검토 시작';
-  const key = [aiRes.events.length, aiCur, nd, ai.near, Object.keys(ai.map).length, M.home.name, M.away.name].join('|');
+  const key = [aiRes.events.length, aiCur, nd, ai.th, ai.job, ai.near, Object.keys(ai.map).length, M.home.name, M.away.name].join('|');
   if (key === aiCandKey) return;
   aiCandKey = key;
   $('aiCands').innerHTML = aiRes.events.map((e, i) => {
-    const s = aiSideIdx(e.side), m = ai.map[e.track], who = m && m.s === s ? ' → ' + esc(pLabel(s, m.p)) : '';
+    const s = aiSideIdx(e.side), m = ai.map[e.track], who = m && m.s === s ? ' → ' + esc(pLabel(s, m.p)) : e.who && e.who.p != null ? ' → ' + esc(pLabel(s, e.who.p)) + (e.who.conf < +ai.th ? '?' : '') : '';
     return `<div class="cand"><button data-i="${i}" class="${i === aiCur ? 'on' : ai.done[i] === 1 ? 'done' : ai.done[i] === 2 ? 'skip' : ''}">${i + 1}. ${fmtT(e.t)} · <span class="${s ? 'dotA' : 'dotH'}"></span>${esc(tName(s))} ${SKN[e.sk]} · T${e.track}${who}${ai.done[i] === 1 ? ' ✓' : ''}</button><button class="cx" data-x="${i}" title="이 후보 삭제 (서버 결과에서 지움)" aria-label="${i + 1}번 후보 삭제">✕</button></div>`;
   }).join('');
   const cur = $('aiCands').querySelector('.on'); if (cur) cur.scrollIntoView({ block: 'nearest' });
@@ -1838,7 +2095,7 @@ $('aiBox').addEventListener('toggle', () => { ai.open = $('aiBox').open; aiSave(
 $('aiPing').onclick = () => aiPing(false);
 $('aiUrl').addEventListener('change', () => aiPing(false));
 $('aiFetch').onclick = aiFetch;
-$('aiFrame').onclick = () => { aiShowFrame = true; aiGetFrame(vNow() || ai.frameT || 0); };
+$('aiFrame').onclick = () => { aiShowFrame = true; aiGetFrame(vScene() || ai.frameT || 0); };
 for (const [id, k] of [['aiTrimS', 'trimS'], ['aiTrimE', 'trimE']]) $(id).onchange = () => { ai[k] = $(id).value.trim(); aiSave(); renderAI(); };
 for (const [btn, k] of [['aiTrimSNow', 'trimS'], ['aiTrimENow', 'trimE']]) $(btn).onclick = () => {
   const t = vNow(); if (t == null) { toast('먼저 영상을 불러오세요'); return; }

@@ -10,7 +10,9 @@ API
   GET  /videos/<id>                받기 진행·영상 정보
   GET  /videos/<id>/frame?t=초&w=폭  그 시각 화면(JPEG) — 코트 모서리 찍기용
   POST /videos/<id>/trim {start, end}  받은 영상의 앞뒤 잘라 내기 (유튜브 시각)
-  POST /jobs {video, corners, court, fps, start, end, model, tiles}  분석 시작 → {id}
+  POST /videos/<id>/people {t, corners, court}  그 화면에서 코트 안 사람 찾기 — 선수 번호 매기기용
+  POST /jobs {video, corners, court, fps, start, end, model, tiles, tags}  분석 시작 → {id}
+                                   tags: 번호 매긴 선수 [{t, box, p, name}] (p = 명단 자리 0~8)
   GET  /jobs/<id>                  진행률 · 결과(이벤트)
   POST /jobs/<id>/cancel           분석 취소
   GET  /jobs/<id>/excel            엑셀 리포트 내려받기
@@ -39,7 +41,7 @@ import volleyball_analyzer as va  # noqa: E402
 from trim import trim_in_place  # noqa: E402
 from youtube import download, youtube_id  # noqa: E402
 
-VERSION = '1.0'
+VERSION = '1.1'
 DATA = HERE / 'data'
 VID_DIR, RES_DIR, LOCAL_DIR = DATA / 'videos', DATA / 'results', HERE / 'videos'
 ALLOWED_ORIGIN = re.compile(r'^(https://lodostheory\.github\.io|https?://(localhost|127\.0\.0\.1)(:\d+)?)$')
@@ -52,6 +54,7 @@ SITE_TYPES = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; char
 
 videos: dict[str, dict] = {}
 jobs: dict[str, dict] = {}
+pose_cache = None                                 # 선수 번호 매기기용 포즈 모델 (처음 쓸 때 불러옴)
 DEVICE, GPU = 'cpu', ''                           # 서버를 켤 때 한 번 정한다
 state_lock = threading.Lock()
 run_lock = threading.Lock()                        # 분석은 한 번에 하나씩 (GPU·CPU 를 다 쓰므로)
@@ -182,17 +185,63 @@ def frame_jpeg(v: dict, t: float, width: int) -> bytes:
 # ---------------------------------------------------------------------------------------------
 # 분석 작업
 # ---------------------------------------------------------------------------------------------
+def read_corners(body: dict) -> tuple[list, str]:
+    corners = body.get('corners')
+    if not (isinstance(corners, list) and len(corners) == 4 and all(isinstance(p, list) and len(p) == 2 for p in corners)):
+        raise ValueError('코트 모서리 4개가 필요합니다')
+    court_size = str(body.get('court', '9'))
+    if court_size not in va.COURTS:
+        raise ValueError('court 는 9 또는 6')
+    return [[float(x), float(y)] for x, y in corners], court_size
+
+
+def read_tags(body: dict) -> list[dict]:
+    out = []
+    for g in (body.get('tags') or [])[:200]:
+        box, p = [float(v) for v in g['box']], int(g['p'])
+        if len(box) != 4 or not 0 <= p <= 8:
+            raise ValueError('선수 번호 정보가 이상합니다')
+        out.append({'t': max(0.0, float(g['t'])), 'box': box, 'p': p, 'name': str(g.get('name') or '')[:20],
+                    'side': 'far' if g.get('side') == 'far' else 'near'})
+    return out
+
+
+def find_people(v: dict, body: dict) -> dict:
+    """화면 한 장에서 코트 안 사람을 찾아 상자 · 코트 쪽 · 위치(m)를 돌려준다"""
+    global pose_cache
+    if v['status'] != 'ready':
+        raise ValueError('준비된 영상이 아닙니다')
+    corners, court_size = read_corners(body)
+    t = max(0.0, float(body.get('t') or 0) - float(v.get('offset') or 0))
+    if not run_lock.acquire(timeout=1):
+        raise ValueError('분석이 돌아가는 중입니다. 끝난 뒤에 번호를 매기세요')
+    try:
+        cap = cv2.VideoCapture(v['path'])
+        try:
+            cap.set(cv2.CAP_PROP_POS_MSEC, t * 1000)
+            ok, img = cap.read()
+        finally:
+            cap.release()
+        if not ok:
+            raise ValueError('그 시각 화면을 읽을 수 없습니다')
+        if pose_cache is None:
+            from ultralytics import YOLO
+            pose_cache = YOLO(va.weights('yolo11s-pose.pt'))
+        court = va.Court(corners, court_size)
+        ppl = va.detect_people(pose_cache, img, court, DEVICE)
+    finally:
+        run_lock.release()
+    boxes = [p.box for p in ppl]
+    return {'people': [{'box': [round(float(x)) for x in p.box], 'side': p.side, 'x': round(p.cx, 2), 'y': round(p.cy, 2),
+                        'hidden': va.identify.covered(p.box, boxes)} for p in ppl]}
+
+
 def start_job(body: dict) -> dict:
     v = videos.get(str(body.get('video', '')))
     if not v or v['status'] != 'ready':
         raise ValueError('준비된 영상이 아닙니다')
-    corners = body.get('corners')
-    if not (isinstance(corners, list) and len(corners) == 4 and all(isinstance(p, list) and len(p) == 2 for p in corners)):
-        raise ValueError('코트 모서리 4개가 필요합니다')
-    corners = [[float(x), float(y)] for x, y in corners]
-    court_size = str(body.get('court', '9'))
-    if court_size not in va.COURTS:
-        raise ValueError('court 는 9 또는 6')
+    corners, court_size = read_corners(body)
+    tags = read_tags(body)
     model = str(body.get('model', 's'))
     if model not in ('n', 's', 'm', 'l'):
         raise ValueError('model 은 n/s/m/l')
@@ -201,7 +250,7 @@ def start_job(body: dict) -> dict:
     end = float(body['end']) if body.get('end') else None
     job = {'id': uuid.uuid4().hex[:10], 'video': v['id'], 'status': 'queued', 'progress': 0.0, 'done': 0, 'total': 0,
            'eta': None, 'created': time.time(), 'params': {'corners': corners, 'court': court_size, 'model': model, 'fps': fps,
-                                                           'start': start, 'end': end, 'tiles': bool(body.get('tiles'))},
+                                                           'start': start, 'end': end, 'tiles': bool(body.get('tiles')), 'tags': tags},
            'cancel': False, 'message': '차례를 기다리는 중'}
     with state_lock:
         jobs[job['id']] = job
@@ -231,7 +280,13 @@ def run_job(job: dict):
             off = float(v.get('offset') or 0)               # 앞을 잘라 낸 영상이면 파일 0초 = 원본 off 초
             fs = max(0.0, p['start'] - off)
             fe = None if p['end'] is None else max(fs + 0.5, p['end'] - off)
-            res = an.analyze(v['path'], court, fps=p['fps'], start=fs, end=fe, progress=prog, cancel=lambda: job['cancel'])
+            res = an.analyze(v['path'], court, fps=p['fps'], start=fs, end=fe, progress=prog, cancel=lambda: job['cancel'],
+                             tags=[{**g, 't': max(0.0, g['t'] - off)} for g in p['tags']])
+            names = {(g['p'], g['side']): g['name'] for g in p['tags']}   # (명단 자리, 코트 쪽) → 이름표 (엑셀용)
+            for e in res['events']:
+                w = e.get('who')
+                if w and w['p'] is not None:
+                    e['name'] = names.get((w['p'], e['side'])) or ''
             if off:
                 for e in res['events']:
                     e['t'] = round(e['t'] + off, 2)
@@ -407,6 +462,11 @@ class Handler(BaseHTTPRequestHandler):
                 end = float(body['end']) if body.get('end') not in (None, '') else None
                 v = start_trim(v, max(0.0, start), end)
                 return self._json({k: v[k] for k in v if k != 'path'})
+            if len(parts) == 3 and parts[0] == 'videos' and parts[2] == 'people':
+                v = videos.get(parts[1])
+                if not v:
+                    return self._err(404, '영상이 없습니다')
+                return self._json(find_people(v, body))
             if parts == ['jobs']:
                 return self._json(job_public(start_job(body), False))
             if parts == ['jobs', 'clear']:
